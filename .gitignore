@@ -8,5 +8,8 @@
 .vscode/
 .idea/
 
+# Impeccable (developer-local settings only; everything else in .impeccable/ is shared)
+.impeccable/config.local.json
+
 # Docker
 docker-compose.override.yml
