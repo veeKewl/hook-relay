@@ -46,12 +46,19 @@ describe('computeOverviewStats', () => {
   })
 
   it('reports null success rate with no resolved deliveries', () => {
-    const stats = computeOverviewStats([], [delivery({ status: 'pending' })], [endpoint()])
+    const stats = computeOverviewStats(
+      [],
+      [delivery({ status: 'pending' })],
+      [endpoint()],
+    )
     expect(stats.successRate).toBeNull()
   })
 
   it('counts only active endpoints toward activeEndpoints', () => {
-    const endpoints = [endpoint({ id: 'a', active: true }), endpoint({ id: 'b', active: false })]
+    const endpoints = [
+      endpoint({ id: 'a', active: true }),
+      endpoint({ id: 'b', active: false }),
+    ]
     const stats = computeOverviewStats([], [], endpoints)
     expect(stats.activeEndpoints).toBe(1)
     expect(stats.endpointsTotal).toBe(2)

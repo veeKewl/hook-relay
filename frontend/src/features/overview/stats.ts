@@ -18,7 +18,9 @@ export function computeOverviewStats(
   const since = subDays(new Date(), 1)
   const recentEvents = events.filter((e) => isAfter(new Date(e.createdAt), since))
   const recentDeliveries = deliveries.filter((d) => isAfter(new Date(d.createdAt), since))
-  const resolved = recentDeliveries.filter((d) => d.status === 'delivered' || d.status === 'failed')
+  const resolved = recentDeliveries.filter(
+    (d) => d.status === 'delivered' || d.status === 'failed',
+  )
   const delivered = resolved.filter((d) => d.status === 'delivered')
 
   return {
@@ -66,10 +68,15 @@ export interface EndpointHealth {
   successRate: number | null
 }
 
-export function computeEndpointHealth(deliveries: Delivery[], endpoints: Endpoint[]): EndpointHealth[] {
+export function computeEndpointHealth(
+  deliveries: Delivery[],
+  endpoints: Endpoint[],
+): EndpointHealth[] {
   return endpoints.map((endpoint) => {
     const endpointDeliveries = deliveries.filter((d) => d.endpointId === endpoint.id)
-    const resolved = endpointDeliveries.filter((d) => d.status === 'delivered' || d.status === 'failed')
+    const resolved = endpointDeliveries.filter(
+      (d) => d.status === 'delivered' || d.status === 'failed',
+    )
     const delivered = resolved.filter((d) => d.status === 'delivered')
     return {
       endpoint,

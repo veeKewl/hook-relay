@@ -24,7 +24,11 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
       onClick={handleCopy}
       aria-label={copied ? 'Copied' : label}
     >
-      {copied ? <Check className="size-3.5 text-success" /> : <Copy className={cn('size-3.5')} />}
+      {copied ? (
+        <Check className="size-3.5 text-success" />
+      ) : (
+        <Copy className={cn('size-3.5')} />
+      )}
     </Button>
   )
 }

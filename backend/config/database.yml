@@ -13,14 +13,18 @@ default: &default
 
 development:
   <<: *default
-  database: <%= ENV.fetch("DATABASE_NAME") { "hookrelay_development" } %>
+  database: hookrelay_development
 
 # Warning: The database defined as "test" will be erased and
 # re-generated from your development database when you run "rake".
 # Do not set this db to the same as development or production.
+#
+# These names are intentionally hardcoded (not driven by a shared
+# DATABASE_NAME env var): a single var applied to every RAILS_ENV would make
+# the test suite silently run against — and wipe — the development database.
 test:
   <<: *default
-  database: <%= ENV.fetch("DATABASE_NAME") { "hookrelay_test" } %>
+  database: hookrelay_test
 
 # If the connection URL is provided in the special DATABASE_URL environment
 # variable, Rails will automatically merge its configuration values on top of

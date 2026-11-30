@@ -59,7 +59,9 @@ export function SettingsPage() {
             <Label htmlFor="workspaceName">Workspace name</Label>
             <Input id="workspaceName" {...form.register('workspaceName')} />
             {form.formState.errors.workspaceName && (
-              <p className="text-xs text-destructive">{form.formState.errors.workspaceName.message}</p>
+              <p className="text-xs text-destructive">
+                {form.formState.errors.workspaceName.message}
+              </p>
             )}
           </div>
           <Button type="submit" disabled={updateSettings.isPending}>
@@ -97,8 +99,8 @@ export function SettingsPage() {
       <section className="space-y-3 px-6 py-6 sm:px-8">
         <h2 className="text-sm font-medium text-foreground">Demo data</h2>
         <p className="text-sm text-muted-foreground">
-          This preview runs entirely on seeded, local data. Reset it to restore the original applications,
-          endpoints, and delivery history.
+          This preview runs entirely on seeded, local data. Reset it to restore the
+          original applications, endpoints, and delivery history.
         </p>
         <Button variant="outline" onClick={handleResetData}>
           Reset demo data

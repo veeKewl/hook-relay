@@ -1,4 +1,11 @@
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from 'recharts'
 import type { VolumePoint } from '@/features/overview/stats'
 
 export function DeliveryVolumeChart({ data }: { data: VolumePoint[] }) {

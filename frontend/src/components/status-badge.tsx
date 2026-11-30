@@ -1,4 +1,12 @@
-import { AlertCircle, CheckCircle2, CircleDashed, CircleOff, Loader2, type LucideIcon } from 'lucide-react'
+import {
+  AlertCircle,
+  Archive,
+  CheckCircle2,
+  CircleDashed,
+  CircleOff,
+  Loader2,
+  type LucideIcon,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptStatus, DeliveryStatus } from '@/lib/types'
 
@@ -11,7 +19,17 @@ const toneClasses: Record<Tone, string> = {
   muted: 'text-muted-foreground bg-muted',
 }
 
-function Badge({ icon: Icon, label, tone, spin }: { icon: LucideIcon; label: string; tone: Tone; spin?: boolean }) {
+function Badge({
+  icon: Icon,
+  label,
+  tone,
+  spin,
+}: {
+  icon: LucideIcon
+  label: string
+  tone: Tone
+  spin?: boolean
+}) {
   return (
     <span
       className={cn(
@@ -56,5 +74,13 @@ export function EndpointStatusBadge({ active }: { active: boolean }) {
     <Badge icon={CheckCircle2} label="Active" tone="success" />
   ) : (
     <Badge icon={CircleOff} label="Disabled" tone="muted" />
+  )
+}
+
+export function ApplicationStatusBadge({ status }: { status: 'active' | 'archived' }) {
+  return status === 'active' ? (
+    <Badge icon={CheckCircle2} label="Active" tone="success" />
+  ) : (
+    <Badge icon={Archive} label="Archived" tone="muted" />
   )
 }

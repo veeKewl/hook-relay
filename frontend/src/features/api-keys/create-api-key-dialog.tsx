@@ -75,13 +75,21 @@ export function CreateApiKeyDialog() {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Create API key</DialogTitle>
-              <DialogDescription>Mock credential for demoing authenticated API calls.</DialogDescription>
+              <DialogDescription>
+                Mock credential for demoing authenticated API calls.
+              </DialogDescription>
             </DialogHeader>
             <div className="space-y-1.5">
               <Label htmlFor="key-label">Label</Label>
-              <Input id="key-label" placeholder="Production" {...form.register('label')} />
+              <Input
+                id="key-label"
+                placeholder="Production"
+                {...form.register('label')}
+              />
               {form.formState.errors.label && (
-                <p className="text-xs text-destructive">{form.formState.errors.label.message}</p>
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.label.message}
+                </p>
               )}
             </div>
             <DialogFooter>

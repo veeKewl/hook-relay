@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { DeliveryStatusBadge, AttemptStatusBadge, EndpointStatusBadge } from '@/components/status-badge'
+import {
+  DeliveryStatusBadge,
+  AttemptStatusBadge,
+  EndpointStatusBadge,
+} from '@/components/status-badge'
 
 describe('status badges', () => {
   it('always pairs delivery status with readable text, never color alone', () => {

@@ -47,5 +47,11 @@ module Backend
 
     # Background jobs (webhook delivery, retries) run through Sidekiq/Redis.
     config.active_job.queue_adapter = :sidekiq
+
+    # SQL (not Ruby) schema format: the Ruby dumper silently drops
+    # Postgres-specific index features (partial index WHERE clauses), which
+    # this schema relies on (see Application's per-workspace, active-only
+    # name uniqueness). structure.sql round-trips these faithfully.
+    config.active_record.schema_format = :sql
   end
 end

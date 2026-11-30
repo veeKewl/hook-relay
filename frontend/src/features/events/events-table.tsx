@@ -7,10 +7,22 @@ import { EmptyState } from '@/components/empty-state'
 import { EventTypeBadge } from '@/features/events/event-type-badge'
 import { useApplicationsMap } from '@/hooks/use-applications-map'
 import { relativeTime } from '@/lib/format'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
 import { JsonViewer } from '@/components/json-viewer'
 
-export function EventsTable({ events, isLoading }: { events: HookEvent[]; isLoading?: boolean }) {
+export function EventsTable({
+  events,
+  isLoading,
+}: {
+  events: HookEvent[]
+  isLoading?: boolean
+}) {
   const applicationsMap = useApplicationsMap()
   const [selected, setSelected] = useState<HookEvent | null>(null)
 
@@ -24,19 +36,25 @@ export function EventsTable({ events, isLoading }: { events: HookEvent[]; isLoad
       accessorKey: 'applicationId',
       header: 'Application',
       cell: ({ row }) => (
-        <span className="text-sm text-foreground">{applicationsMap.get(row.original.applicationId) ?? '—'}</span>
+        <span className="text-sm text-foreground">
+          {applicationsMap.get(row.original.applicationId) ?? '—'}
+        </span>
       ),
     },
     {
       accessorKey: 'id',
       header: 'Event ID',
-      cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>,
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>
+      ),
     },
     {
       accessorKey: 'createdAt',
       header: 'Published',
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">{relativeTime(row.original.createdAt)}</span>
+        <span className="text-sm text-muted-foreground">
+          {relativeTime(row.original.createdAt)}
+        </span>
       ),
     },
   ]
@@ -56,7 +74,10 @@ export function EventsTable({ events, isLoading }: { events: HookEvent[]; isLoad
           />
         }
       />
-      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => !open && setSelected(null)}
+      >
         <DialogContent className="max-w-xl">
           {selected && (
             <>
@@ -65,7 +86,8 @@ export function EventsTable({ events, isLoading }: { events: HookEvent[]; isLoad
                   <EventTypeBadge type={selected.type} />
                 </DialogTitle>
                 <DialogDescription>
-                  {applicationsMap.get(selected.applicationId) ?? 'Unknown application'} · {selected.id}
+                  {applicationsMap.get(selected.applicationId) ?? 'Unknown application'} ·{' '}
+                  {selected.id}
                 </DialogDescription>
               </DialogHeader>
               <JsonViewer value={selected.payload} className="max-h-96" />

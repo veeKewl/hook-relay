@@ -24,7 +24,9 @@ export function EventsPage() {
     if (!events) return []
     if (!search.trim()) return events
     const q = search.trim().toLowerCase()
-    return events.filter((e) => e.type.toLowerCase().includes(q) || e.id.toLowerCase().includes(q))
+    return events.filter(
+      (e) => e.type.toLowerCase().includes(q) || e.id.toLowerCase().includes(q),
+    )
   }, [events, search])
 
   return (
@@ -32,7 +34,12 @@ export function EventsPage() {
       <PageHeader
         title="Events"
         description="Every event published through the API, with its raw payload."
-        action={<PublishEventButton applications={applications ?? []} defaultApplicationId={selectedApplicationId ?? undefined} />}
+        action={
+          <PublishEventButton
+            applications={applications ?? []}
+            defaultApplicationId={selectedApplicationId ?? undefined}
+          />
+        }
       />
       <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
         <ApplicationSwitcher

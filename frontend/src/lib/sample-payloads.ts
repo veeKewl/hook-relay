@@ -12,7 +12,12 @@ export function samplePayload(type: EventType): Record<string, unknown> {
         id: `evt_${id}`,
         type,
         created: now,
-        data: { order_id: `ord_${id}`, amount: 4999, currency: 'usd', status: type.split('.')[1] },
+        data: {
+          order_id: `ord_${id}`,
+          amount: 4999,
+          currency: 'usd',
+          status: type.split('.')[1],
+        },
       }
     case 'payment.succeeded':
     case 'payment.failed':

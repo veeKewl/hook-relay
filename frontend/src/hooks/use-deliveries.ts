@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getDelivery, listDeliveries, replayDelivery, type DeliveryFilters } from '@/lib/mock-engine/api'
+import {
+  getDelivery,
+  listDeliveries,
+  replayDelivery,
+  type DeliveryFilters,
+} from '@/lib/mock-engine/api'
 import { hasActiveDeliveries } from '@/lib/mock-engine/scheduler'
 import type { Delivery } from '@/lib/types'
 
@@ -13,7 +18,8 @@ export function useDeliveries(filters: DeliveryFilters = {}) {
   return useQuery({
     queryKey: deliveriesKey(filters),
     queryFn: () => listDeliveries(filters),
-    refetchInterval: (query) => (hasActiveDeliveries(query.state.data ?? []) ? 1000 : false),
+    refetchInterval: (query) =>
+      hasActiveDeliveries(query.state.data ?? []) ? 1000 : false,
   })
 }
 

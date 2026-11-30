@@ -10,7 +10,10 @@ export function StatRow({ stats }: { stats: OverviewStats }) {
     { label: 'Events, 24h', value: String(stats.eventsLast24h) },
     { label: 'Deliveries, 24h', value: String(stats.deliveriesLast24h) },
     { label: 'Delivery success rate', value: formatPercent(stats.successRate) },
-    { label: 'Active endpoints', value: `${stats.activeEndpoints}/${stats.endpointsTotal}` },
+    {
+      label: 'Active endpoints',
+      value: `${stats.activeEndpoints}/${stats.endpointsTotal}`,
+    },
     {
       label: 'Needs attention',
       value: String(stats.failedNeedingAttention),
@@ -25,7 +28,9 @@ export function StatRow({ stats }: { stats: OverviewStats }) {
           <dt className="text-xs text-muted-foreground">{item.label}</dt>
           <dd
             className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${
-              item.tone === 'destructive' && Number(item.value) > 0 ? 'text-destructive' : 'text-foreground'
+              item.tone === 'destructive' && Number(item.value) > 0
+                ? 'text-destructive'
+                : 'text-foreground'
             }`}
           >
             {item.value}

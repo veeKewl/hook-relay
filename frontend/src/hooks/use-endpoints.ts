@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createEndpoint, listEndpoints, setEndpointActive, updateEndpoint } from '@/lib/mock-engine/api'
+import {
+  createEndpoint,
+  listEndpoints,
+  setEndpointActive,
+  updateEndpoint,
+} from '@/lib/mock-engine/api'
 import type { CreateEndpointInput } from '@/lib/schemas'
 
 export function endpointsKey(applicationId?: string) {
@@ -26,7 +31,8 @@ export function useCreateEndpoint() {
 export function useUpdateEndpoint() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: CreateEndpointInput }) => updateEndpoint(id, input),
+    mutationFn: ({ id, input }: { id: string; input: CreateEndpointInput }) =>
+      updateEndpoint(id, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['endpoints'] })
     },
@@ -36,7 +42,8 @@ export function useUpdateEndpoint() {
 export function useSetEndpointActive() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) => setEndpointActive(id, active),
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      setEndpointActive(id, active),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['endpoints'] })
     },

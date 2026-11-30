@@ -7,7 +7,11 @@ export function JsonViewer({ value, className }: { value: unknown; className?: s
   const code = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 
   return (
-    <Highlight code={code} language="json" theme={resolvedTheme === 'dark' ? themes.vsDark : themes.github}>
+    <Highlight
+      code={code}
+      language="json"
+      theme={resolvedTheme === 'dark' ? themes.vsDark : themes.github}
+    >
       {({ className: prismClassName, style, tokens, getLineProps, getTokenProps }) => (
         <pre
           className={cn(

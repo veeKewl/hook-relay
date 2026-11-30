@@ -1,6 +1,18 @@
-import type { ApiKey, Application, Delivery, Endpoint, HookEvent, WorkspaceSettings } from '@/lib/types'
+import type {
+  ApiKey,
+  Application,
+  Delivery,
+  Endpoint,
+  HookEvent,
+  WorkspaceSettings,
+} from '@/lib/types'
 import { generateSeedData } from '@/lib/mock-engine/seed'
-import { loadCollection, loadValue, saveCollection, saveValue } from '@/lib/mock-engine/storage'
+import {
+  loadCollection,
+  loadValue,
+  saveCollection,
+  saveValue,
+} from '@/lib/mock-engine/storage'
 
 interface Database {
   applications: Application[]
@@ -102,7 +114,9 @@ export const store = {
 }
 
 export function loadWorkspaceSettings(): WorkspaceSettings {
-  return loadValue<WorkspaceSettings>('workspace-settings', { workspaceName: 'HookRelay' })
+  return loadValue<WorkspaceSettings>('workspace-settings', {
+    workspaceName: 'HookRelay',
+  })
 }
 
 export function saveWorkspaceSettings(settings: WorkspaceSettings): void {

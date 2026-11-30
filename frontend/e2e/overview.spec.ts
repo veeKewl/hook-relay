@@ -11,7 +11,14 @@ test('overview dashboard renders without the backend running', async ({ page }) 
 test('sidebar navigates to every primary section', async ({ page }) => {
   await page.goto('/')
 
-  for (const label of ['Applications', 'Endpoints', 'Events', 'Deliveries', 'Failed deliveries', 'API keys']) {
+  for (const label of [
+    'Applications',
+    'Endpoints',
+    'Events',
+    'Deliveries',
+    'Failed deliveries',
+    'API keys',
+  ]) {
     await page.getByRole('link', { name: label, exact: true }).click()
     await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
   }

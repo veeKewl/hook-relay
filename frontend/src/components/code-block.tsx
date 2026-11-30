@@ -19,7 +19,11 @@ export function CodeBlock({
       <div className="absolute right-2 top-2">
         <CopyButton value={code} label="Copy code" />
       </div>
-      <Highlight code={code.trim()} language={language} theme={resolvedTheme === 'dark' ? themes.vsDark : themes.github}>
+      <Highlight
+        code={code.trim()}
+        language={language}
+        theme={resolvedTheme === 'dark' ? themes.vsDark : themes.github}
+      >
         {({ className: prismClassName, style, tokens, getLineProps, getTokenProps }) => (
           <pre
             className={cn(

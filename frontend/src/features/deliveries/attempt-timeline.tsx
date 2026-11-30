@@ -14,23 +14,33 @@ export function AttemptTimeline({ attempts }: { attempts: DeliveryAttempt[] }) {
         <li key={attempt.id} className="rounded-lg border border-border">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="text-sm font-medium text-foreground">Attempt {attempt.attemptNumber}</span>
+              <span className="text-sm font-medium text-foreground">
+                Attempt {attempt.attemptNumber}
+              </span>
               <AttemptStatusBadge status={attempt.status} />
             </div>
-            <span className="text-xs text-muted-foreground">{absoluteTime(attempt.attemptedAt)}</span>
+            <span className="text-xs text-muted-foreground">
+              {absoluteTime(attempt.attemptedAt)}
+            </span>
           </div>
           <div className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground">HTTP status</p>
-              <p className="font-mono text-sm text-foreground">{attempt.httpStatus ?? '—'}</p>
+              <p className="font-mono text-sm text-foreground">
+                {attempt.httpStatus ?? '—'}
+              </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Latency</p>
-              <p className="font-mono text-sm text-foreground">{durationMs(attempt.latencyMs)}</p>
+              <p className="font-mono text-sm text-foreground">
+                {durationMs(attempt.latencyMs)}
+              </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Result</p>
-              <p className="text-sm text-foreground">{attempt.errorReason ?? 'Accepted'}</p>
+              <p className="text-sm text-foreground">
+                {attempt.errorReason ?? 'Accepted'}
+              </p>
             </div>
           </div>
           <div className="space-y-3 border-t border-border px-4 py-3">

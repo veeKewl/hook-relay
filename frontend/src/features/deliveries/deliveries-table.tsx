@@ -35,14 +35,20 @@ export function DeliveriesTable({
       header: 'Event',
       cell: ({ row }) => {
         const event = eventsMap.get(row.original.eventId)
-        return event ? <EventTypeBadge type={event.type} /> : <span className="text-muted-foreground">—</span>
+        return event ? (
+          <EventTypeBadge type={event.type} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )
       },
     },
     {
       id: 'application',
       header: 'Application',
       cell: ({ row }) => (
-        <span className="text-sm text-foreground">{applicationsMap.get(row.original.applicationId) ?? '—'}</span>
+        <span className="text-sm text-foreground">
+          {applicationsMap.get(row.original.applicationId) ?? '—'}
+        </span>
       ),
     },
     {
@@ -60,7 +66,11 @@ export function DeliveriesTable({
     {
       id: 'attempts',
       header: 'Attempts',
-      cell: ({ row }) => <span className="text-sm tabular-nums text-muted-foreground">{row.original.attempts.length}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm tabular-nums text-muted-foreground">
+          {row.original.attempts.length}
+        </span>
+      ),
     },
     {
       accessorKey: 'status',
@@ -70,7 +80,11 @@ export function DeliveriesTable({
     {
       accessorKey: 'updatedAt',
       header: 'Last activity',
-      cell: ({ row }) => <span className="text-sm text-muted-foreground">{relativeTime(row.original.updatedAt)}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {relativeTime(row.original.updatedAt)}
+        </span>
+      ),
     },
   ]
 
@@ -80,7 +94,9 @@ export function DeliveriesTable({
       data={deliveries}
       isLoading={isLoading}
       onRowClick={onRowClick}
-      emptyState={<EmptyState icon={Send} title={emptyTitle} description={emptyDescription} />}
+      emptyState={
+        <EmptyState icon={Send} title={emptyTitle} description={emptyDescription} />
+      }
     />
   )
 }

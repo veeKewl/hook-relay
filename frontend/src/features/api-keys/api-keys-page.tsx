@@ -46,7 +46,9 @@ export function ApiKeysPage() {
     {
       accessorKey: 'label',
       header: 'Label',
-      cell: ({ row }) => <span className="text-sm font-medium text-foreground">{row.original.label}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm font-medium text-foreground">{row.original.label}</span>
+      ),
     },
     {
       id: 'secret',
@@ -56,7 +58,11 @@ export function ApiKeysPage() {
     {
       accessorKey: 'createdAt',
       header: 'Created',
-      cell: ({ row }) => <span className="text-sm text-muted-foreground">{relativeTime(row.original.createdAt)}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {relativeTime(row.original.createdAt)}
+        </span>
+      ),
     },
     {
       accessorKey: 'lastUsedAt',
@@ -97,7 +103,11 @@ export function ApiKeysPage() {
             data={apiKeys ?? []}
             isLoading={isLoading}
             emptyState={
-              <EmptyState icon={KeyRound} title="No API keys yet" description="Create a key to get started." />
+              <EmptyState
+                icon={KeyRound}
+                title="No API keys yet"
+                description="Create a key to get started."
+              />
             }
           />
         </div>

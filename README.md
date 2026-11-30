@@ -10,17 +10,17 @@ practices across architecture, testing, security, and deployment.
 
 ## Planned capabilities
 
-The features below describe where the product is headed. **None of them are
-implemented yet** — see [Project status](#project-status).
+The features below describe where the product is headed. See
+[Project status](#project-status) for what's actually implemented today.
 
-- Register applications and manage their webhook subscriptions
-- Define and manage destination endpoints per application
-- Publish events through a versioned REST API
-- Asynchronously deliver events to subscribed endpoints with automatic retries
-- Maintain a complete, queryable delivery history per event and endpoint
-- Inspect and troubleshoot failed deliveries, including request/response detail
-- Manually replay failed deliveries
-- Dashboards for delivery health, latency, and failure rates
+- [x] Register applications and manage their lifecycle (view, edit, archive, restore)
+- [ ] Define and manage destination endpoints per application
+- [ ] Publish events through a versioned REST API
+- [ ] Asynchronously deliver events to subscribed endpoints with automatic retries
+- [ ] Maintain a complete, queryable delivery history per event and endpoint
+- [ ] Inspect and troubleshoot failed deliveries, including request/response detail
+- [ ] Manually replay failed deliveries
+- [ ] Dashboards for delivery health, latency, and failure rates
 
 ## Technology stack
 
@@ -66,11 +66,16 @@ hook-relay/
 cp .env.example .env
 make setup
 make dev
+make migrate
+docker compose exec backend bin/rails db:seed  # creates a workspace, prints its API token
 ```
 
+Copy the printed token into `frontend/.env` (`cp frontend/.env.example frontend/.env` first) as
+`VITE_WORKSPACE_TOKEN`, then restart the frontend container so it picks it up.
+
 - Frontend: http://localhost:5173
-- Backend API: http://localhost:3000
-- Health check: http://localhost:3000/api/v1/health
+- Backend API: http://localhost:3001
+- Health check: http://localhost:3001/api/v1/health
 
 ### Running services natively
 
@@ -123,14 +128,28 @@ bundle exec bundle-audit check  # Dependency vulnerability scan
 
 ## Project status
 
-**Phase 0: project initialization.** This repository currently contains only the
-technical foundation:
+**Application Management is implemented**, specified and built via
+[GitHub Spec Kit](specs/001-application-management/) (spec → plan → tasks →
+implementation): registering, listing/searching/filtering (with infinite
+scroll), viewing, editing, and archiving/restoring applications, against the
+real Rails API and PostgreSQL, scoped per workspace. See
+[`specs/001-application-management/spec.md`](specs/001-application-management/spec.md)
+for the full behavior spec.
 
-- A frontend shell with the full tooling stack configured and a minimal starter
-  page, but no application UI or business logic.
-- A backend shell with a single `GET /api/v1/health` endpoint and no domain
-  models, authentication, or webhook delivery logic yet.
-- Docker Compose, CI, and project documentation for ongoing development.
+Everything else — Endpoints, Events, Deliveries, Failed Deliveries, API
+Keys, and the webhook delivery simulation on the Overview/Events pages —
+is still an interactive **frontend prototype backed by mock, client-side
+data** (`frontend/src/lib/mock-engine`), unaffected by the real Application
+Management feature. No real endpoint registration, event publishing,
+delivery processing, or API key issuance exists on the backend yet.
+
+**Authentication is not yet implemented.** Application Management endpoints
+are gated by an interim, workspace-scoped token (`X-Workspace-Token`) rather
+than real user accounts/login — see
+[`specs/001-application-management/research.md`](specs/001-application-management/research.md#2-interim-authenticationworkspace-resolution-shim)
+for why, and do not deploy this API publicly until a real auth feature
+replaces it. For local use, `bin/rails db:seed` creates a workspace and
+prints its token; put it in `frontend/.env` as `VITE_WORKSPACE_TOKEN`.
 
 Visual design, the application's domain model, and all product features are
 intentionally out of scope for this phase and will follow in subsequent work.

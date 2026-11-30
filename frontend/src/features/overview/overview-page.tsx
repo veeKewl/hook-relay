@@ -4,7 +4,11 @@ import { useApplications } from '@/hooks/use-applications'
 import { useEndpoints } from '@/hooks/use-endpoints'
 import { useEvents } from '@/hooks/use-events'
 import { useDeliveries } from '@/hooks/use-deliveries'
-import { computeDeliveryVolume, computeEndpointHealth, computeOverviewStats } from '@/features/overview/stats'
+import {
+  computeDeliveryVolume,
+  computeEndpointHealth,
+  computeOverviewStats,
+} from '@/features/overview/stats'
 import { StatRow } from '@/features/overview/stat-row'
 import { DeliveryVolumeChart } from '@/features/overview/delivery-volume-chart'
 import { EndpointHealthList } from '@/features/overview/endpoint-health-list'
@@ -25,7 +29,10 @@ export function OverviewPage() {
   )
   const volume = useMemo(() => computeDeliveryVolume(deliveries ?? []), [deliveries])
   const endpointHealth = useMemo(
-    () => computeEndpointHealth(deliveries ?? [], endpoints ?? []).sort((a, b) => b.total - a.total),
+    () =>
+      computeEndpointHealth(deliveries ?? [], endpoints ?? []).sort(
+        (a, b) => b.total - a.total,
+      ),
     [deliveries, endpoints],
   )
 
@@ -37,14 +44,17 @@ export function OverviewPage() {
         action={<PublishEventButton applications={applications ?? []} />}
       />
       <p className="px-6 pt-3 text-xs text-muted-foreground sm:px-8">
-        Figures below reflect seeded demo data for this preview — see Settings to reset it.
+        Figures below reflect seeded demo data for this preview — see Settings to reset
+        it.
       </p>
 
       {!isLoading && <StatRow stats={stats} />}
 
       <div className="grid gap-6 px-6 py-6 sm:px-8 lg:grid-cols-5">
         <section className="space-y-3 lg:col-span-3">
-          <h2 className="text-sm font-medium text-foreground">Delivery volume, last 14 days</h2>
+          <h2 className="text-sm font-medium text-foreground">
+            Delivery volume, last 14 days
+          </h2>
           <div className="rounded-lg border border-border p-4">
             <DeliveryVolumeChart data={volume} />
           </div>

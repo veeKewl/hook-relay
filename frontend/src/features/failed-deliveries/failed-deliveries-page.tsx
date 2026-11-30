@@ -51,14 +51,20 @@ export function FailedDeliveriesPage() {
       header: 'Event',
       cell: ({ row }) => {
         const event = eventsMap.get(row.original.eventId)
-        return event ? <EventTypeBadge type={event.type} /> : <span className="text-muted-foreground">—</span>
+        return event ? (
+          <EventTypeBadge type={event.type} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )
       },
     },
     {
       id: 'application',
       header: 'Application',
       cell: ({ row }) => (
-        <span className="text-sm text-foreground">{applicationsMap.get(row.original.applicationId) ?? '—'}</span>
+        <span className="text-sm text-foreground">
+          {applicationsMap.get(row.original.applicationId) ?? '—'}
+        </span>
       ),
     },
     {
@@ -78,7 +84,11 @@ export function FailedDeliveriesPage() {
       header: 'Last error',
       cell: ({ row }) => {
         const lastAttempt = row.original.attempts[row.original.attempts.length - 1]
-        return <span className="text-sm text-muted-foreground">{lastAttempt?.errorReason ?? '—'}</span>
+        return (
+          <span className="text-sm text-muted-foreground">
+            {lastAttempt?.errorReason ?? '—'}
+          </span>
+        )
       },
     },
     {
@@ -89,7 +99,11 @@ export function FailedDeliveriesPage() {
     {
       accessorKey: 'updatedAt',
       header: 'Last activity',
-      cell: ({ row }) => <span className="text-sm text-muted-foreground">{relativeTime(row.original.updatedAt)}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {relativeTime(row.original.updatedAt)}
+        </span>
+      ),
     },
     {
       id: 'actions',
@@ -99,7 +113,11 @@ export function FailedDeliveriesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={replay.isPending || row.original.status === 'pending' || row.original.status === 'retrying'}
+            disabled={
+              replay.isPending ||
+              row.original.status === 'pending' ||
+              row.original.status === 'retrying'
+            }
             onClick={() => handleReplay(row.original)}
           >
             <RotateCw className="size-3.5" />
@@ -141,7 +159,10 @@ export function FailedDeliveriesPage() {
           />
         </div>
       </div>
-      <DeliveryDetailSheet deliveryId={openDeliveryId} onOpenChange={(open) => !open && setOpenDeliveryId(null)} />
+      <DeliveryDetailSheet
+        deliveryId={openDeliveryId}
+        onOpenChange={(open) => !open && setOpenDeliveryId(null)}
+      />
     </div>
   )
 }

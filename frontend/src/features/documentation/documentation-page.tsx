@@ -47,14 +47,17 @@ raise "Invalid signature" unless secure_compare(signature, expected)`
 export function DocumentationPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-10 pb-16">
-      <PageHeader title="Documentation" description="Integration examples and reference for the HookRelay API." />
+      <PageHeader
+        title="Documentation"
+        description="Integration examples and reference for the HookRelay API."
+      />
 
       <section className="space-y-3 px-6 sm:px-8">
         <h2 className="text-lg font-semibold text-foreground">Publish an event</h2>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Publishing an event queues a delivery attempt to every endpoint subscribed to that event
-          type. In this preview, publishing is simulated entirely in your browser — nothing leaves
-          your machine.
+          Publishing an event queues a delivery attempt to every endpoint subscribed to
+          that event type. In this preview, publishing is simulated entirely in your
+          browser — nothing leaves your machine.
         </p>
         <Tabs defaultValue="curl">
           <TabsList>
@@ -89,8 +92,12 @@ export function DocumentationPage() {
             <tbody className="divide-y divide-border">
               {EVENT_TYPES.map((type) => (
                 <tr key={type}>
-                  <td className="px-4 py-2.5 font-mono text-xs text-foreground">{type}</td>
-                  <td className="px-4 py-2.5 text-muted-foreground">{EVENT_DESCRIPTIONS[type]}</td>
+                  <td className="px-4 py-2.5 font-mono text-xs text-foreground">
+                    {type}
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    {EVENT_DESCRIPTIONS[type]}
+                  </td>
                 </tr>
               ))}
             </tbody>

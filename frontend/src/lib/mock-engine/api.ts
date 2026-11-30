@@ -5,7 +5,14 @@
  * Nothing in this module ever performs a real network request — delivery
  * outcomes are simulated by `delivery-simulator.ts` and `scheduler.ts`.
  */
-import type { ApiKey, Application, Delivery, Endpoint, HookEvent, WorkspaceSettings } from '@/lib/types'
+import type {
+  ApiKey,
+  Application,
+  Delivery,
+  Endpoint,
+  HookEvent,
+  WorkspaceSettings,
+} from '@/lib/types'
 import {
   createApiKeySchema,
   createApplicationSchema,
@@ -20,7 +27,10 @@ import {
 } from '@/lib/schemas'
 import { store, loadWorkspaceSettings, saveWorkspaceSettings } from '@/lib/mock-engine/db'
 import { generateId } from '@/lib/mock-engine/id'
-import { scheduleDelivery, replayDelivery as replayDeliveryAttempt } from '@/lib/mock-engine/scheduler'
+import {
+  scheduleDelivery,
+  replayDelivery as replayDeliveryAttempt,
+} from '@/lib/mock-engine/scheduler'
 
 function latency(min = 150, max = 400): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, min + Math.random() * (max - min)))
@@ -38,7 +48,9 @@ export async function getApplication(id: string): Promise<Application | undefine
   return store.applications.find((a) => a.id === id)
 }
 
-export async function createApplication(input: CreateApplicationInput): Promise<Application> {
+export async function createApplication(
+  input: CreateApplicationInput,
+): Promise<Application> {
   const parsed = createApplicationSchema.parse(input)
   await latency()
   const application: Application = {
@@ -76,7 +88,10 @@ export async function createEndpoint(input: CreateEndpointInput): Promise<Endpoi
   return endpoint
 }
 
-export async function updateEndpoint(id: string, input: CreateEndpointInput): Promise<Endpoint> {
+export async function updateEndpoint(
+  id: string,
+  input: CreateEndpointInput,
+): Promise<Endpoint> {
   const parsed = createEndpointSchema.parse(input)
   await latency()
   let updated: Endpoint | undefined
@@ -103,7 +118,9 @@ export async function listEvents(applicationId?: string): Promise<HookEvent[]> {
   return applicationId ? all.filter((e) => e.applicationId === applicationId) : all
 }
 
-export async function publishEvent(input: PublishEventInput): Promise<{ event: HookEvent; deliveries: Delivery[] }> {
+export async function publishEvent(
+  input: PublishEventInput,
+): Promise<{ event: HookEvent; deliveries: Delivery[] }> {
   const parsed = publishEventSchema.parse(input)
   await latency(200, 500)
 
@@ -117,7 +134,10 @@ export async function publishEvent(input: PublishEventInput): Promise<{ event: H
   store.setEvents([event, ...store.events])
 
   const matchingEndpoints = store.endpoints.filter(
-    (e) => e.applicationId === parsed.applicationId && e.active && e.subscribedEvents.includes(parsed.type),
+    (e) =>
+      e.applicationId === parsed.applicationId &&
+      e.active &&
+      e.subscribedEvents.includes(parsed.type),
   )
 
   const deliveries: Delivery[] = matchingEndpoints.map((endpoint) => ({
@@ -149,7 +169,8 @@ export interface DeliveryFilters {
 export async function listDeliveries(filters: DeliveryFilters = {}): Promise<Delivery[]> {
   await latency()
   let all = [...store.deliveries].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  if (filters.applicationId) all = all.filter((d) => d.applicationId === filters.applicationId)
+  if (filters.applicationId)
+    all = all.filter((d) => d.applicationId === filters.applicationId)
   if (filters.endpointId) all = all.filter((d) => d.endpointId === filters.endpointId)
   if (filters.status) all = all.filter((d) => d.status === filters.status)
   return all
@@ -201,7 +222,9 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
   return loadWorkspaceSettings()
 }
 
-export async function updateWorkspaceSettings(input: WorkspaceSettingsInput): Promise<WorkspaceSettings> {
+export async function updateWorkspaceSettings(
+  input: WorkspaceSettingsInput,
+): Promise<WorkspaceSettings> {
   const parsed = workspaceSettingsSchema.parse(input)
   await latency()
   saveWorkspaceSettings(parsed)

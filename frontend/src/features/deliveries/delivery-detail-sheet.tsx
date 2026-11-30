@@ -1,6 +1,13 @@
 import { RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { DeliveryStatusBadge } from '@/components/status-badge'
 import { AttemptTimeline } from '@/features/deliveries/attempt-timeline'
@@ -55,7 +62,11 @@ export function DeliveryDetailSheet({
               <Button
                 variant={delivery.status === 'failed' ? 'default' : 'outline'}
                 onClick={handleReplay}
-                disabled={replay.isPending || delivery.status === 'pending' || delivery.status === 'retrying'}
+                disabled={
+                  replay.isPending ||
+                  delivery.status === 'pending' ||
+                  delivery.status === 'retrying'
+                }
               >
                 <RotateCw className="size-4" />
                 {replay.isPending ? 'Replaying…' : 'Replay delivery'}

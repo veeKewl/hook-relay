@@ -21,17 +21,20 @@ export type CreateEndpointInput = z.infer<typeof createEndpointSchema>
 export const publishEventSchema = z.object({
   applicationId: z.string().min(1, 'Select an application'),
   type: z.enum(EVENT_TYPES),
-  payload: z.string().min(2, 'Payload is required').refine(
-    (value) => {
-      try {
-        JSON.parse(value)
-        return true
-      } catch {
-        return false
-      }
-    },
-    { message: 'Payload must be valid JSON' },
-  ),
+  payload: z
+    .string()
+    .min(2, 'Payload is required')
+    .refine(
+      (value) => {
+        try {
+          JSON.parse(value)
+          return true
+        } catch {
+          return false
+        }
+      },
+      { message: 'Payload must be valid JSON' },
+    ),
 })
 export type PublishEventInput = z.infer<typeof publishEventSchema>
 
@@ -41,6 +44,10 @@ export const createApiKeySchema = z.object({
 export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>
 
 export const workspaceSettingsSchema = z.object({
-  workspaceName: z.string().trim().min(2, 'Workspace name must be at least 2 characters').max(60),
+  workspaceName: z
+    .string()
+    .trim()
+    .min(2, 'Workspace name must be at least 2 characters')
+    .max(60),
 })
 export type WorkspaceSettingsInput = z.infer<typeof workspaceSettingsSchema>

@@ -14,7 +14,9 @@ function scheduledDelayMs(attemptNumber: number): number {
 
 function updateDelivery(id: string, patch: Partial<Delivery>): void {
   const deliveries = store.deliveries
-  const next = deliveries.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: new Date().toISOString() } : d))
+  const next = deliveries.map((d) =>
+    d.id === id ? { ...d, ...patch, updatedAt: new Date().toISOString() } : d,
+  )
   store.setDeliveries(next)
 }
 
@@ -26,7 +28,12 @@ function runAttempt(deliveryId: string, attemptNumber: number): void {
   const event = store.events.find((e) => e.id === delivery.eventId)
   if (!endpoint || !event) return
 
-  const attempt = simulateAttempt(endpoint, event, attemptNumber, new Date().toISOString())
+  const attempt = simulateAttempt(
+    endpoint,
+    event,
+    attemptNumber,
+    new Date().toISOString(),
+  )
   const attempts = [...delivery.attempts, attempt]
 
   if (attempt.status === 'succeeded') {

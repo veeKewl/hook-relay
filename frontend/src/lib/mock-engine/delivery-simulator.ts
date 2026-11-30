@@ -1,4 +1,10 @@
-import type { AttemptStatus, DeliveryAttempt, Endpoint, HookEvent, SimulatedBehavior } from '@/lib/types'
+import type {
+  AttemptStatus,
+  DeliveryAttempt,
+  Endpoint,
+  HookEvent,
+  SimulatedBehavior,
+} from '@/lib/types'
 import { generateId } from '@/lib/mock-engine/id'
 
 export const MAX_ATTEMPTS = 5

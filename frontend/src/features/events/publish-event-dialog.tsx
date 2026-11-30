@@ -14,7 +14,13 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { publishEventSchema, type PublishEventInput } from '@/lib/schemas'
 import { EVENT_TYPES, type Application } from '@/lib/types'
@@ -72,7 +78,9 @@ function PublishEventForm({
   const applicationId = form.watch('applicationId')
   const type = form.watch('type')
   const { data: endpoints } = useEndpoints(applicationId)
-  const matchingEndpoints = (endpoints ?? []).filter((e) => e.active && e.subscribedEvents.includes(type))
+  const matchingEndpoints = (endpoints ?? []).filter(
+    (e) => e.active && e.subscribedEvents.includes(type),
+  )
 
   useEffect(() => {
     form.setValue('payload', JSON.stringify(samplePayload(type), null, 2))
@@ -84,7 +92,9 @@ function PublishEventForm({
     if (result.deliveries.length === 0) {
       toast.warning('Event published, but no active endpoint is subscribed to it.')
     } else {
-      toast.success(`Event published — ${result.deliveries.length} delivery attempt(s) dispatched.`)
+      toast.success(
+        `Event published — ${result.deliveries.length} delivery attempt(s) dispatched.`,
+      )
     }
     onDone()
   }
@@ -94,14 +104,18 @@ function PublishEventForm({
       <DialogHeader>
         <DialogTitle>Publish test event</DialogTitle>
         <DialogDescription>
-          Simulates publishing an event from this application. No real network requests are made.
+          Simulates publishing an event from this application. No real network requests
+          are made.
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="applicationId">Application</Label>
-          <Select value={applicationId} onValueChange={(v) => form.setValue('applicationId', v)}>
+          <Select
+            value={applicationId}
+            onValueChange={(v) => form.setValue('applicationId', v)}
+          >
             <SelectTrigger id="applicationId" className="w-full">
               <SelectValue placeholder="Select application" />
             </SelectTrigger>
@@ -114,12 +128,17 @@ function PublishEventForm({
             </SelectContent>
           </Select>
           {form.formState.errors.applicationId && (
-            <p className="text-xs text-destructive">{form.formState.errors.applicationId.message}</p>
+            <p className="text-xs text-destructive">
+              {form.formState.errors.applicationId.message}
+            </p>
           )}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="type">Event type</Label>
-          <Select value={type} onValueChange={(v) => form.setValue('type', v as PublishEventInput['type'])}>
+          <Select
+            value={type}
+            onValueChange={(v) => form.setValue('type', v as PublishEventInput['type'])}
+          >
             <SelectTrigger id="type" className="w-full">
               <SelectValue placeholder="Select event" />
             </SelectTrigger>
@@ -149,7 +168,9 @@ function PublishEventForm({
           {...form.register('payload')}
         />
         {form.formState.errors.payload && (
-          <p className="text-xs text-destructive">{form.formState.errors.payload.message}</p>
+          <p className="text-xs text-destructive">
+            {form.formState.errors.payload.message}
+          </p>
         )}
       </div>
 

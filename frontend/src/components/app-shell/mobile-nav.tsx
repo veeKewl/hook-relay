@@ -1,6 +1,12 @@
 import { Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
 import { LogoMark } from '@/components/app-shell/logo-mark'
 import { NavList } from '@/components/app-shell/nav-list'
 import { useUiStore } from '@/stores/ui-store'
@@ -12,7 +18,12 @@ export function MobileNav() {
   return (
     <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Open navigation" className="lg:hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Open navigation"
+          className="lg:hidden"
+        >
           <Menu className="size-5" />
         </Button>
       </SheetTrigger>

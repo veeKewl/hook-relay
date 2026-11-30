@@ -45,63 +45,77 @@ export function EndpointsPage() {
   }
 
   const columns: ColumnDef<Endpoint>[] = [
-      {
-        accessorKey: 'description',
-        header: 'Endpoint',
-        cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-medium text-foreground">{row.original.description}</p>
-            <p className="font-mono text-xs text-muted-foreground">{truncateMiddle(row.original.url)}</p>
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'subscribedEvents',
-        header: 'Subscribed events',
-        cell: ({ row }) => <SubscribedEventsList events={row.original.subscribedEvents} />,
-      },
-      {
-        accessorKey: 'simulatedBehavior',
-        header: 'Simulated behavior',
-        cell: ({ row }) => (
-          <span className="text-sm text-muted-foreground">{BEHAVIOR_LABELS[row.original.simulatedBehavior]}</span>
-        ),
-      },
-      {
-        accessorKey: 'active',
-        header: 'Status',
-        cell: ({ row }) => <EndpointStatusBadge active={row.original.active} />,
-      },
-      {
-        id: 'actions',
-        header: '',
-        cell: ({ row }) => (
-          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-            <Switch
-              checked={row.original.active}
-              onCheckedChange={(checked) => toggleActive(row.original, checked)}
-              aria-label={row.original.active ? 'Disable endpoint' : 'Enable endpoint'}
-            />
-            <EndpointFormSheet
-              applications={applications ?? []}
-              endpoint={row.original}
-              trigger={
-                <Button variant="ghost" size="icon-sm" aria-label="Edit endpoint">
-                  <Pencil className="size-3.5" />
-                </Button>
-              }
-            />
-          </div>
-        ),
-      },
-    ]
+    {
+      accessorKey: 'description',
+      header: 'Endpoint',
+      cell: ({ row }) => (
+        <div>
+          <p className="text-sm font-medium text-foreground">
+            {row.original.description}
+          </p>
+          <p className="font-mono text-xs text-muted-foreground">
+            {truncateMiddle(row.original.url)}
+          </p>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'subscribedEvents',
+      header: 'Subscribed events',
+      cell: ({ row }) => <SubscribedEventsList events={row.original.subscribedEvents} />,
+    },
+    {
+      accessorKey: 'simulatedBehavior',
+      header: 'Simulated behavior',
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {BEHAVIOR_LABELS[row.original.simulatedBehavior]}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'active',
+      header: 'Status',
+      cell: ({ row }) => <EndpointStatusBadge active={row.original.active} />,
+    },
+    {
+      id: 'actions',
+      header: '',
+      cell: ({ row }) => (
+        <div
+          className="flex items-center justify-end gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Switch
+            checked={row.original.active}
+            onCheckedChange={(checked) => toggleActive(row.original, checked)}
+            aria-label={row.original.active ? 'Disable endpoint' : 'Enable endpoint'}
+          />
+          <EndpointFormSheet
+            applications={applications ?? []}
+            endpoint={row.original}
+            trigger={
+              <Button variant="ghost" size="icon-sm" aria-label="Edit endpoint">
+                <Pencil className="size-3.5" />
+              </Button>
+            }
+          />
+        </div>
+      ),
+    },
+  ]
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Endpoints"
         description="Where events are delivered, and how each one behaves in the simulation."
-        action={<EndpointFormSheet applications={applications ?? []} defaultApplicationId={applicationId} />}
+        action={
+          <EndpointFormSheet
+            applications={applications ?? []}
+            defaultApplicationId={applicationId}
+          />
+        }
       />
       <div className="flex items-center justify-between px-6 py-4 sm:px-8">
         <ApplicationSwitcher

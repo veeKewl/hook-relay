@@ -1,6 +1,17 @@
-import { EVENT_TYPES, type Application, type ApiKey, type Delivery, type Endpoint, type HookEvent } from '@/lib/types'
+import {
+  EVENT_TYPES,
+  type Application,
+  type ApiKey,
+  type Delivery,
+  type Endpoint,
+  type HookEvent,
+} from '@/lib/types'
 import { generateId } from '@/lib/mock-engine/id'
-import { MAX_ATTEMPTS, retryDelayMs, simulateAttempt } from '@/lib/mock-engine/delivery-simulator'
+import {
+  MAX_ATTEMPTS,
+  retryDelayMs,
+  simulateAttempt,
+} from '@/lib/mock-engine/delivery-simulator'
 
 function isoMinutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString()
@@ -17,18 +28,37 @@ function buildPayload(type: string, seedNumber: number): Record<string, unknown>
     created: isoMinutesAgo(0),
   }
   if (type.startsWith('order')) {
-    return { ...base, data: { order_id: `ord_${1000 + seedNumber}`, amount: 1200 + seedNumber * 37, currency: 'usd' } }
+    return {
+      ...base,
+      data: {
+        order_id: `ord_${1000 + seedNumber}`,
+        amount: 1200 + seedNumber * 37,
+        currency: 'usd',
+      },
+    }
   }
   if (type.startsWith('payment')) {
-    return { ...base, data: { payment_id: `pay_${2000 + seedNumber}`, amount: 4900, currency: 'usd' } }
+    return {
+      ...base,
+      data: { payment_id: `pay_${2000 + seedNumber}`, amount: 4900, currency: 'usd' },
+    }
   }
   if (type.startsWith('invoice')) {
     return { ...base, data: { invoice_id: `inv_${3000 + seedNumber}`, amount_due: 0 } }
   }
   if (type.startsWith('customer')) {
-    return { ...base, data: { customer_id: `cus_${4000 + seedNumber}`, email: `user${seedNumber}@example.com` } }
+    return {
+      ...base,
+      data: {
+        customer_id: `cus_${4000 + seedNumber}`,
+        email: `user${seedNumber}@example.com`,
+      },
+    }
   }
-  return { ...base, data: { subscription_id: `sub_${5000 + seedNumber}`, status: 'active' } }
+  return {
+    ...base,
+    data: { subscription_id: `sub_${5000 + seedNumber}`, status: 'active' },
+  }
 }
 
 export function generateSeedData(): {
@@ -104,9 +134,13 @@ export function generateSeedData(): {
 
   for (let i = 0; i < totalEvents; i++) {
     const application = pick(applications)
-    const applicationEndpoints = endpoints.filter((e) => e.applicationId === application.id)
+    const applicationEndpoints = endpoints.filter(
+      (e) => e.applicationId === application.id,
+    )
     const eventType = pick(EVENT_TYPES)
-    const minutesAgo = Math.round((totalEvents - i) * (60 * 24 * 12) / totalEvents + Math.random() * 60)
+    const minutesAgo = Math.round(
+      ((totalEvents - i) * (60 * 24 * 12)) / totalEvents + Math.random() * 60,
+    )
     const createdAt = isoMinutesAgo(minutesAgo)
 
     const event: HookEvent = {
@@ -118,7 +152,9 @@ export function generateSeedData(): {
     }
     events.push(event)
 
-    const matchingEndpoints = applicationEndpoints.filter((e) => e.subscribedEvents.includes(eventType))
+    const matchingEndpoints = applicationEndpoints.filter((e) =>
+      e.subscribedEvents.includes(eventType),
+    )
     for (const endpoint of matchingEndpoints) {
       const attempts = []
       let attemptTime = new Date(createdAt)
@@ -126,7 +162,12 @@ export function generateSeedData(): {
       let attemptNumber = 1
 
       while (attemptNumber <= MAX_ATTEMPTS) {
-        const attempt = simulateAttempt(endpoint, event, attemptNumber, attemptTime.toISOString())
+        const attempt = simulateAttempt(
+          endpoint,
+          event,
+          attemptNumber,
+          attemptTime.toISOString(),
+        )
         attempts.push(attempt)
         if (attempt.status === 'succeeded') {
           delivered = true

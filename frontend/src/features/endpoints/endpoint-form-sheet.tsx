@@ -16,7 +16,13 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { createEndpointSchema, type CreateEndpointInput } from '@/lib/schemas'
 import { EVENT_TYPES, type Application, type Endpoint } from '@/lib/types'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/hooks/use-endpoints'
@@ -28,7 +34,10 @@ const BEHAVIOR_LABELS: Record<CreateEndpointInput['simulatedBehavior'], string> 
   down: 'Down — every attempt fails',
 }
 
-function defaultValues(applications: Application[], endpoint?: Endpoint): CreateEndpointInput {
+function defaultValues(
+  applications: Application[],
+  endpoint?: Endpoint,
+): CreateEndpointInput {
   if (endpoint) {
     return {
       applicationId: endpoint.applicationId,
@@ -67,7 +76,10 @@ export function EndpointFormSheet({
     resolver: zodResolver(createEndpointSchema),
     defaultValues: endpoint
       ? defaultValues(applications, endpoint)
-      : { ...defaultValues(applications), applicationId: defaultApplicationId ?? applications[0]?.id ?? '' },
+      : {
+          ...defaultValues(applications),
+          applicationId: defaultApplicationId ?? applications[0]?.id ?? '',
+        },
   })
 
   useEffect(() => {
@@ -103,7 +115,8 @@ export function EndpointFormSheet({
           <SheetHeader>
             <SheetTitle>{isEditing ? 'Edit endpoint' : 'Register endpoint'}</SheetTitle>
             <SheetDescription>
-              Configure where events are delivered and how this endpoint should behave in the simulation.
+              Configure where events are delivered and how this endpoint should behave in
+              the simulation.
             </SheetDescription>
           </SheetHeader>
 
@@ -139,13 +152,19 @@ export function EndpointFormSheet({
                 {...form.register('url')}
               />
               {form.formState.errors.url && (
-                <p className="text-xs text-destructive">{form.formState.errors.url.message}</p>
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.url.message}
+                </p>
               )}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="endpoint-description">Description</Label>
-              <Input id="endpoint-description" placeholder="Partner CRM sync" {...form.register('description')} />
+              <Input
+                id="endpoint-description"
+                placeholder="Partner CRM sync"
+                {...form.register('description')}
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -174,7 +193,9 @@ export function EndpointFormSheet({
                 )}
               />
               {form.formState.errors.subscribedEvents && (
-                <p className="text-xs text-destructive">{form.formState.errors.subscribedEvents.message}</p>
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.subscribedEvents.message}
+                </p>
               )}
             </div>
 
@@ -199,7 +220,8 @@ export function EndpointFormSheet({
                 )}
               />
               <p className="text-xs text-muted-foreground">
-                Stands in for how the real destination responds — HookRelay never makes a real request to it.
+                Stands in for how the real destination responds — HookRelay never makes a
+                real request to it.
               </p>
             </div>
           </div>

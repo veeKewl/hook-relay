@@ -2,7 +2,13 @@ import { NavLink } from 'react-router'
 import { cn } from '@/lib/utils'
 import { primaryNav, secondaryNav, type NavItem } from '@/components/app-shell/nav-config'
 
-function NavSection({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
+function NavSection({
+  items,
+  onNavigate,
+}: {
+  items: NavItem[]
+  onNavigate?: () => void
+}) {
   return (
     <ul className="space-y-0.5">
       {items.map((item) => (
