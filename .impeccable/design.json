@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T00:00:00.000Z",
+  "title": "Design System: HookRelay",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Signal Indigo",
+        "canonical": "oklch(0.511 0.262 276.966)",
+        "tonalRamp": [
+          "oklch(0.21 0.09 276.966)",
+          "oklch(0.3 0.14 276.966)",
+          "oklch(0.39 0.19 276.966)",
+          "oklch(0.47 0.24 276.966)",
+          "oklch(0.511 0.262 276.966)",
+          "oklch(0.585 0.233 277.117)",
+          "oklch(0.673 0.182 276.935)",
+          "oklch(0.87 0.065 274.039)"
+        ]
+      },
+      "destructive": {
+        "role": "status",
+        "displayName": "Failed Red",
+        "canonical": "oklch(0.505 0.213 27.518)",
+        "tonalRamp": [
+          "oklch(0.2 0.08 27.5)",
+          "oklch(0.3 0.13 27.5)",
+          "oklch(0.4 0.17 27.5)",
+          "oklch(0.505 0.213 27.518)",
+          "oklch(0.577 0.245 27.325)",
+          "oklch(0.637 0.237 25.331)",
+          "oklch(0.704 0.191 22.216)",
+          "oklch(0.885 0.062 18.334)"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Delivered Green",
+        "canonical": "oklch(0.508 0.118 165.612)",
+        "tonalRamp": [
+          "oklch(0.2 0.05 165.6)",
+          "oklch(0.3 0.08 165.6)",
+          "oklch(0.4 0.1 165.6)",
+          "oklch(0.508 0.118 165.612)",
+          "oklch(0.596 0.145 163.225)",
+          "oklch(0.696 0.17 162.48)",
+          "oklch(0.845 0.143 164.978)",
+          "oklch(0.925 0.084 155.995)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Retrying Amber",
+        "canonical": "oklch(0.554 0.135 66.442)",
+        "tonalRamp": [
+          "oklch(0.25 0.06 66.4)",
+          "oklch(0.35 0.09 66.4)",
+          "oklch(0.45 0.12 66.4)",
+          "oklch(0.554 0.135 66.442)",
+          "oklch(0.666 0.179 58.318)",
+          "oklch(0.769 0.188 70.08)",
+          "oklch(0.879 0.169 91.605)",
+          "oklch(0.962 0.059 95.617)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "pageTitle": { "displayName": "Page title", "purpose": "One per screen, in the sticky page header." },
+      "sectionHeading": { "displayName": "Section heading", "purpose": "Groups of content within a page." },
+      "body": { "displayName": "Body", "purpose": "Table cells, descriptions, form labels." },
+      "mono": { "displayName": "Working mono", "purpose": "IDs, URLs, JSON payloads, timestamps — never decorative." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-default", "value": "ease-in-out", "purpose": "Sheet/Dialog slide and fade transitions (Radix default)." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per page (e.g. Publish test event, New application).",
+      "html": "<button class=\"ds-btn-primary\">Publish test event</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 6px; background: oklch(0.511 0.262 276.966); color: oklch(0.98 0.01 275); font-size: 14px; font-weight: 500; border: none; transition: background 0.15s; } .ds-btn-primary:hover { background: color-mix(in oklch, oklch(0.511 0.262 276.966) 90%, black); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(0.511 0.262 276.966 / 50%); outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge — Delivered",
+      "kind": "chip",
+      "refersTo": "status-badge-success",
+      "description": "Text + icon pairing for a successful delivery or active endpoint; never color alone.",
+      "html": "<span class=\"ds-badge-success\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M22 11.08V12a10 10 0 1 1-5.93-9.14\"/><polyline points=\"22 4 12 14.01 9 11.01\"/></svg>Delivered</span>",
+      "css": ".ds-badge-success { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; background: color-mix(in oklch, oklch(0.508 0.118 165.612) 10%, transparent); color: oklch(0.508 0.118 165.612); }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "custom",
+      "refersTo": "table",
+      "description": "Hairline-bordered table with hairline row dividers, no card wrapper, no zebra striping.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>Event</th><th>Status</th></tr></thead><tbody><tr><td>order.created</td><td>Delivered</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { border: 1px solid oklch(0.922 0 0); border-radius: 8px; overflow: hidden; } .ds-table { width: 100%; border-collapse: collapse; font-size: 14px; } .ds-table th { text-align: left; padding: 8px; font-size: 12px; font-weight: 500; border-bottom: 1px solid oklch(0.922 0 0); } .ds-table td { padding: 8px; border-bottom: 1px solid oklch(0.922 0 0); } .ds-table tr:last-child td { border-bottom: none; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Instrument Panel",
+    "overview": "HookRelay reads like the console of a precision instrument, not a marketing page: hairline dividers instead of boxed cards, numbers given room to be read at a glance, and a single reserved accent color that only ever means \"this is the thing to act on.\" The register is Linear, Stripe, Vercel, and Resend — restrained neutrals, one committed accent, real typographic hierarchy instead of decoration. Nothing here is illustrated or photographic; every visual element is either data (a chart, a table, a JSON payload) or a control.",
+    "keyCharacteristics": [
+      "Hairline borders are the only elevation device; nothing floats on a shadow.",
+      "One accent color (indigo) is reserved for primary actions and live state.",
+      "Status is always paired text + icon; color alone never carries meaning.",
+      "Monospace is used only for identifiers, payloads, and timestamps — never as a \"technical\" costume.",
+      "Dense, tabular layouts default to restraint; charts are real data, never decoration."
+    ],
+    "rules": [
+      { "name": "The One Accent Rule", "body": "Signal Indigo appears only on the primary action and the active nav item. It is never used for decoration, and a second \"brand\" color is never introduced.", "section": "colors" },
+      { "name": "The Text-Plus-Icon Rule", "body": "Every status color is paired with both an icon and a text label. A color swatch alone never conveys delivery status.", "section": "colors" },
+      { "name": "The Working-Mono Rule", "body": "Monospace marks something a machine will read back exactly (a URL, an ID, a payload). It is never applied to UI chrome or labels just to look \"technical.\"", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "No box-shadow appears anywhere in the resting UI. Every surface boundary is a 1px hairline border.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use the hairline border as the only elevation/grouping device.",
+      "Do pair every status indicator with both an icon and a text label.",
+      "Do reserve Signal Indigo for the one primary action and the active nav item per view.",
+      "Do use JetBrains Mono only for machine-readable content.",
+      "Do keep exactly one primary action per page header."
+    ],
+    "donts": [
+      "Don't wrap page content in same-size icon-plus-heading-plus-text cards.",
+      "Don't add a drop shadow to a resting surface; use a border instead.",
+      "Don't add a kicker/eyebrow label above a heading.",
+      "Don't use a decorative sparkline, progress ring, or soft-shadowed rounded rectangle in place of a real chart.",
+      "Don't introduce a second accent color alongside Signal Indigo."
+    ]
+  }
+}
