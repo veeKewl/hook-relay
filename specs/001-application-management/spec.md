@@ -8,6 +8,13 @@
 
 **Input**: User description: "Specify the first production feature for HookRelay: Application Management. An application represents an external system that will eventually publish events through HookRelay. Users should be able to view, create, edit, archive/restore, view details of, and search/filter applications. Each application has a unique identifier, name, description, environment, status, and created/updated timestamps. Application data must persist across restarts; names must be validated; archived applications remain available for historical reference; workspace isolation must be preserved; invalid operations return useful errors; the existing Applications frontend must integrate with the real backend while unrelated pages keep their existing mock functionality; the implementation must be covered by automated tests; authentication/authorization requirements must be explicitly identified and unauthenticated endpoints must not be publicly deployed. Scoped to application management only — no webhook delivery, endpoints, API key issuance, billing, or background processing."
 
+## Clarifications
+
+### Session 2026-11-30
+
+- Q: Within a single workspace, can every member create/edit/archive/restore applications equally, or are there separate permission tiers? → A: All members equal — any authenticated member of a workspace can perform every application-management action; no role/permission tier applies within a workspace for this feature.
+- Q: Should the applications list be paginated, or can it always return every application in the workspace in one response? → A: Loads incrementally (cursor/offset-based) so the list view can support infinite scroll as the user scrolls, rather than returning the full workspace in one response.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Register a new application (Priority: P1)
@@ -78,6 +85,10 @@ them accurately, and that searching/filtering narrows the results correctly
    excluded from the results, and filtering by "Archived" shows only those.
 4. **Given** a search or filter that matches nothing, **When** it is applied,
    **Then** the user sees a clear empty state, not an error.
+5. **Given** a workspace with far more applications than fit on one screen,
+   **When** the user scrolls to the end of the currently loaded results,
+   **Then** the next page of applications loads automatically and appends
+   to the list without a full page reload or a visible pause.
 
 ---
 
@@ -227,6 +238,11 @@ active views — independent of edit capability.
 - **FR-006**: System MUST allow the application list to be searched by name
   (partial match) and filtered by status (Active/Archived) and by
   environment.
+- **FR-006a**: System MUST return the application list incrementally
+  (in bounded pages, loaded as the user scrolls) rather than as a single
+  response containing every application in the workspace, so the list
+  remains fast and responsive regardless of how many applications a
+  workspace holds.
 - **FR-007**: System MUST allow viewing the full details of a single
   application the requester's workspace owns (identifier, name, description,
   environment, status, created/updated timestamps).
@@ -269,6 +285,11 @@ active views — independent of edit capability.
   automated tests, including at minimum: successful creation, validation
   rejection, cross-workspace isolation, edit-while-archived rejection,
   archive/restore round-trip, and restore-name-conflict rejection.
+- **FR-019**: System MUST treat every authenticated member of a workspace as
+  equally authorized to perform every application-management action
+  (view, create, edit, archive, restore, search) — no additional per-action
+  role or permission tier applies within a workspace in this feature;
+  workspace membership itself is the only authorization boundary.
 
 ### Key Entities
 
@@ -291,7 +312,9 @@ active views — independent of edit capability.
 - **SC-001**: A user can register a new application and see it appear in
   their application list in under 2 seconds.
 - **SC-002**: A user can locate a specific application, by name, in a
-  workspace holding 500+ applications in under 10 seconds using search.
+  workspace holding 500+ applications in under 10 seconds using search,
+  and the list remains smooth and responsive while scrolling through it
+  regardless of how many applications the workspace holds.
 - **SC-003**: 100% of archived applications remain fully viewable with their
   original data intact at any point after archiving — none are ever deleted
   or lose data as a side effect of archiving.

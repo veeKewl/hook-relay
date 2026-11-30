@@ -39,4 +39,8 @@
   feature instead specifies the authorization *rules* integration with that
   prerequisite must satisfy (FR-015, FR-016). Documented in Assumptions;
   revisit if that default turns out to be wrong once planning starts.
+- 2026-11-30 clarification session (2 questions) resolved: (1) the
+  within-workspace permission model (all members equal — FR-019), and (2)
+  list scale behavior (incremental/paginated loading for infinite scroll —
+  FR-006a, SC-002). See `## Clarifications` in spec.md.
 - All items pass as of this writing; no spec update loop was required.
