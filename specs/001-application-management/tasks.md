@@ -203,3 +203,10 @@ Existing "web application" layout per plan.md: `backend/` (Rails API) and `front
 **MVP = Phase 1 + Phase 2 + Phase 3 (User Story 1)**: an authenticated workspace can register an application through the real API and UI. This matches spec.md's own framing of User Story 1 as the smallest slice that delivers real value.
 
 **Incremental delivery**: ship Phase 3 (US1), then Phase 4 (US2) for a usable register-and-find loop, then Phases 5-7 (US3-US5) in priority order as time allows — each phase is a complete, independently demoable increment per its own Checkpoint above. Phase 8 (Polish) runs once after whichever phases are in scope for a given release.
+
+## Phase 9: Convergence
+
+- [ ] T054 [US2] Add an "Updated" column to the applications list in `frontend/src/features/applications/applications-page.tsx`, alongside the existing Created column, per US2/AC1 (partial)
+- [ ] T055 [US3] Add a Vitest + React Testing Library test for `frontend/src/features/applications/application-detail-sheet.tsx` covering at least the archived-application edit-disabled state and a server validation error surfaced on save, per FR-018 (missing)
+- [ ] T056 [US4] Add a model spec case to `backend/spec/models/application_spec.rb` proving that updating an existing application's `description`/`environment` without changing its `name` remains valid (does not spuriously fail self-uniqueness), per FR-009 (missing)
+- [ ] T057 Extract the cursor-pagination helpers (`encode_cursor`, `apply_cursor`, `sanitize_like`, `clamp_limit`) out of `backend/app/controllers/api/v1/applications_controller.rb` into a small, reusable concern or PORO so the controller stays limited to orchestration and rendering, per Constitution Principle II (contradicts)
