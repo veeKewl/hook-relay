@@ -284,4 +284,53 @@ RSpec.describe "Api::V1::Applications", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+
+  describe "supported_event_types" do
+    it "defaults to null (supports the full catalog) on create" do
+      post "/api/v1/applications", params: { name: "Storefront" }, headers: headers, as: :json
+
+      expect(JSON.parse(response.body)["data"]["supported_event_types"]).to be_nil
+    end
+
+    it "can be set to a valid subset via PATCH" do
+      application = create(:application, workspace: workspace)
+
+      patch "/api/v1/applications/#{application.id}",
+            params: { supported_event_types: [ "order.created", "payment.succeeded" ] },
+            headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["data"]["supported_event_types"]).to contain_exactly("order.created", "payment.succeeded")
+    end
+
+    it "can be reverted to null (full catalog) via PATCH" do
+      application = create(:application, workspace: workspace, supported_event_types: [ "order.created" ])
+
+      patch "/api/v1/applications/#{application.id}",
+            params: { supported_event_types: nil }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["data"]["supported_event_types"]).to be_nil
+    end
+
+    it "rejects an entry not in the global event-type catalog" do
+      application = create(:application, workspace: workspace)
+
+      patch "/api/v1/applications/#{application.id}",
+            params: { supported_event_types: [ "not.a.real.type" ] }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(JSON.parse(response.body)["error"]["details"]).to have_key("supported_event_types")
+    end
+
+    it "is editable even while the application is archived" do
+      application = create(:application, :archived, workspace: workspace)
+
+      patch "/api/v1/applications/#{application.id}",
+            params: { supported_event_types: [ "order.created" ] }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(application.reload.supported_event_types).to eq([ "order.created" ])
+    end
+  end
 end

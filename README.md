@@ -14,7 +14,7 @@ The features below describe where the product is headed. See
 [Project status](#project-status) for what's actually implemented today.
 
 - [x] Register applications and manage their lifecycle (view, edit, archive, restore)
-- [ ] Define and manage destination endpoints per application
+- [x] Define and manage destination endpoints per application
 - [ ] Publish events through a versioned REST API
 - [ ] Asynchronously deliver events to subscribed endpoints with automatic retries
 - [ ] Maintain a complete, queryable delivery history per event and endpoint
@@ -136,12 +136,26 @@ real Rails API and PostgreSQL, scoped per workspace. See
 [`specs/001-application-management/spec.md`](specs/001-application-management/spec.md)
 for the full behavior spec.
 
-Everything else — Endpoints, Events, Deliveries, Failed Deliveries, API
-Keys, and the webhook delivery simulation on the Overview/Events pages —
-is still an interactive **frontend prototype backed by mock, client-side
-data** (`frontend/src/lib/mock-engine`), unaffected by the real Application
-Management feature. No real endpoint registration, event publishing,
-delivery processing, or API key issuance exists on the backend yet.
+**Webhook Endpoints & Event Subscriptions is implemented**, specified and
+built via [GitHub Spec Kit](specs/002-webhook-endpoints/) on top of
+Application Management: registering, listing/searching/filtering, viewing,
+editing, enabling/disabling, and archiving webhook endpoints per
+application; managing their event-type subscriptions; generating,
+revealing-once, and rotating each endpoint's signing secret (bcrypt-hashed
+at rest); and narrowing which event types an application supports. See
+[`specs/002-webhook-endpoints/spec.md`](specs/002-webhook-endpoints/spec.md)
+for the full behavior spec. No real outbound HTTP request is made anywhere
+in this feature — destination URLs are validated for shape and safety at
+registration time only, with full re-validation at actual delivery time
+(including DNS re-resolution) explicitly deferred to the delivery feature
+that consumes these endpoints next.
+
+Everything else — Events, Deliveries, Failed Deliveries, API Keys, and the
+webhook delivery simulation on the Overview/Events pages — is still an
+interactive **frontend prototype backed by mock, client-side data**
+(`frontend/src/lib/mock-engine`), unaffected by the real features above. No
+event publishing, delivery processing, or API key issuance exists on the
+backend yet.
 
 **Authentication is not yet implemented.** Application Management endpoints
 are gated by an interim, workspace-scoped token (`X-Workspace-Token`) rather

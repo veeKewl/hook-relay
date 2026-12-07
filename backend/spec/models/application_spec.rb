@@ -58,6 +58,21 @@ RSpec.describe Application, type: :model do
     it "rejects an unrecognized status" do
       expect(build(:application, workspace: workspace, status: "deleted")).not_to be_valid
     end
+
+    it "allows a nil supported_event_types (supports the full catalog)" do
+      expect(build(:application, workspace: workspace, supported_event_types: nil)).to be_valid
+    end
+
+    it "allows a valid subset of the global event-type catalog" do
+      expect(build(:application, workspace: workspace, supported_event_types: [ "order.created", "payment.succeeded" ])).to be_valid
+    end
+
+    it "rejects an entry outside the global event-type catalog" do
+      application = build(:application, workspace: workspace, supported_event_types: [ "not.a.real.type" ])
+
+      expect(application).not_to be_valid
+      expect(application.errors[:supported_event_types]).to be_present
+    end
   end
 
   describe "#archive!" do

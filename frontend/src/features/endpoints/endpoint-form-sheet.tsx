@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus } from 'lucide-react'
@@ -23,216 +23,197 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { createEndpointSchema, type CreateEndpointInput } from '@/lib/schemas'
-import { EVENT_TYPES, type Application, type Endpoint } from '@/lib/types'
-import { useCreateEndpoint, useUpdateEndpoint } from '@/hooks/use-endpoints'
+import { endpointFormSchema, type EndpointFormInput } from '@/features/endpoints/schemas'
+import { useCreateEndpoint, useEventTypes } from '@/features/endpoints/queries'
+import { useApplicationsList } from '@/features/applications/queries'
+import { SecretRevealDialog } from '@/features/endpoints/secret-reveal-dialog'
+import { ApiError } from '@/lib/api/http-client'
+import type { Application } from '@/lib/api/types'
 
-const BEHAVIOR_LABELS: Record<CreateEndpointInput['simulatedBehavior'], string> = {
-  reliable: 'Reliable — succeeds almost every time',
-  flaky: 'Flaky — intermittent failures and retries',
-  slow: 'Slow — high latency, occasional timeout',
-  down: 'Down — every attempt fails',
-}
-
-function defaultValues(
-  applications: Application[],
-  endpoint?: Endpoint,
-): CreateEndpointInput {
-  if (endpoint) {
-    return {
-      applicationId: endpoint.applicationId,
-      url: endpoint.url,
-      description: endpoint.description,
-      subscribedEvents: endpoint.subscribedEvents,
-      simulatedBehavior: endpoint.simulatedBehavior,
-    }
-  }
-  return {
-    applicationId: applications[0]?.id ?? '',
-    url: '',
-    description: '',
-    subscribedEvents: [],
-    simulatedBehavior: 'reliable',
-  }
+function supportedEventTypes(
+  application: Application | undefined,
+  catalog: string[],
+): string[] {
+  if (!application || application.supported_event_types === null) return catalog
+  return application.supported_event_types
 }
 
 export function EndpointFormSheet({
-  applications,
-  endpoint,
   defaultApplicationId,
-  trigger,
 }: {
-  applications: Application[]
-  endpoint?: Endpoint
   defaultApplicationId?: string
-  trigger?: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [revealedSecret, setRevealedSecret] = useState<string | null>(null)
   const createEndpoint = useCreateEndpoint()
-  const updateEndpoint = useUpdateEndpoint()
-  const isEditing = Boolean(endpoint)
+  const { data: applicationsPages } = useApplicationsList()
+  const { data: eventTypesData } = useEventTypes()
+  const applications = useMemo(
+    () => applicationsPages?.pages.flatMap((page) => page.data) ?? [],
+    [applicationsPages],
+  )
+  const catalog = eventTypesData?.data ?? []
 
-  const form = useForm<CreateEndpointInput>({
-    resolver: zodResolver(createEndpointSchema),
-    defaultValues: endpoint
-      ? defaultValues(applications, endpoint)
-      : {
-          ...defaultValues(applications),
-          applicationId: defaultApplicationId ?? applications[0]?.id ?? '',
-        },
+  const form = useForm<EndpointFormInput>({
+    resolver: zodResolver(endpointFormSchema),
+    defaultValues: {
+      application_id: defaultApplicationId ?? '',
+      name: '',
+      destination_url: '',
+      description: '',
+      status: 'active',
+      event_types: [],
+    },
   })
 
-  useEffect(() => {
-    if (open) form.reset(defaultValues(applications, endpoint))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  const selectedApplication = applications.find(
+    (a) => a.id === form.watch('application_id'),
+  )
+  const availableEventTypes = supportedEventTypes(selectedApplication, catalog)
 
-  async function onSubmit(values: CreateEndpointInput) {
-    if (endpoint) {
-      await updateEndpoint.mutateAsync({ id: endpoint.id, input: values })
-      toast.success('Endpoint updated.')
-    } else {
-      await createEndpoint.mutateAsync(values)
-      toast.success('Endpoint registered.')
+  async function onSubmit(values: EndpointFormInput) {
+    try {
+      const result = await createEndpoint.mutateAsync(values)
+      toast.success(`${values.name} registered.`)
+      form.reset()
+      setOpen(false)
+      setRevealedSecret(result.data.signing_secret)
+    } catch (error) {
+      if (error instanceof ApiError && error.details) {
+        const [field, messages] = Object.entries(error.details)[0] ?? []
+        if (field === 'name' || field === 'destination_url') {
+          form.setError(field, { message: messages?.[0] })
+          return
+        }
+      }
+      toast.error(error instanceof Error ? error.message : 'Failed to register endpoint.')
     }
-    setOpen(false)
   }
 
-  const isPending = createEndpoint.isPending || updateEndpoint.isPending
-
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        {trigger ?? (
+    <>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
           <Button disabled={applications.length === 0}>
             <Plus className="size-4" />
             New endpoint
           </Button>
-        )}
-      </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col">
-          <SheetHeader>
-            <SheetTitle>{isEditing ? 'Edit endpoint' : 'Register endpoint'}</SheetTitle>
-            <SheetDescription>
-              Configure where events are delivered and how this endpoint should behave in
-              the simulation.
-            </SheetDescription>
-          </SheetHeader>
+        </SheetTrigger>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col">
+            <SheetHeader>
+              <SheetTitle>Register endpoint</SheetTitle>
+              <SheetDescription>
+                Configure a destination URL and which events it should receive.
+              </SheetDescription>
+            </SheetHeader>
 
-          <div className="flex-1 space-y-5 px-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="endpoint-application">Application</Label>
-              <Controller
-                control={form.control}
-                name="applicationId"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="endpoint-application" className="w-full">
-                      <SelectValue placeholder="Select application" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {applications.map((app) => (
-                        <SelectItem key={app.id} value={app.id}>
-                          {app.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+            <div className="flex-1 space-y-5 px-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="endpoint-application">Application</Label>
+                <Controller
+                  control={form.control}
+                  name="application_id"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="endpoint-application" className="w-full">
+                        <SelectValue placeholder="Select application" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {applications.map((app) => (
+                          <SelectItem key={app.id} value={app.id}>
+                            {app.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.application_id && (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.application_id.message}
+                  </p>
                 )}
-              />
-            </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="endpoint-url">Endpoint URL</Label>
-              <Input
-                id="endpoint-url"
-                placeholder="https://example.com/webhooks/hookrelay"
-                className="font-mono text-sm"
-                {...form.register('url')}
-              />
-              {form.formState.errors.url && (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.url.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="endpoint-description">Description</Label>
-              <Input
-                id="endpoint-description"
-                placeholder="Partner CRM sync"
-                {...form.register('description')}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Subscribed events</Label>
-              <Controller
-                control={form.control}
-                name="subscribedEvents"
-                render={({ field }) => (
-                  <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
-                    {EVENT_TYPES.map((type) => {
-                      const checked = field.value.includes(type)
-                      return (
-                        <label key={type} className="flex items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={(value) => {
-                              if (value) field.onChange([...field.value, type])
-                              else field.onChange(field.value.filter((t) => t !== type))
-                            }}
-                          />
-                          <span className="font-mono text-xs">{type}</span>
-                        </label>
-                      )
-                    })}
-                  </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="endpoint-url">Destination URL</Label>
+                <Input
+                  id="endpoint-url"
+                  placeholder="https://example.com/webhooks/hookrelay"
+                  className="font-mono text-sm"
+                  {...form.register('destination_url')}
+                />
+                {form.formState.errors.destination_url && (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.destination_url.message}
+                  </p>
                 )}
-              />
-              {form.formState.errors.subscribedEvents && (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.subscribedEvents.message}
-                </p>
-              )}
-            </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="endpoint-behavior">Simulated behavior</Label>
-              <Controller
-                control={form.control}
-                name="simulatedBehavior"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="endpoint-behavior" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(BEHAVIOR_LABELS).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="space-y-1.5">
+                <Label htmlFor="endpoint-name">Name</Label>
+                <Input
+                  id="endpoint-name"
+                  placeholder="Primary webhook"
+                  {...form.register('name')}
+                />
+                {form.formState.errors.name && (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.name.message}
+                  </p>
                 )}
-              />
-              <p className="text-xs text-muted-foreground">
-                Stands in for how the real destination responds — HookRelay never makes a
-                real request to it.
-              </p>
-            </div>
-          </div>
+              </div>
 
-          <SheetFooter>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? 'Saving…' : isEditing ? 'Save changes' : 'Register endpoint'}
-            </Button>
-          </SheetFooter>
-        </form>
-      </SheetContent>
-    </Sheet>
+              <div className="space-y-1.5">
+                <Label htmlFor="endpoint-description">Description</Label>
+                <Input
+                  id="endpoint-description"
+                  placeholder="Partner CRM sync"
+                  {...form.register('description')}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Subscribed events</Label>
+                <Controller
+                  control={form.control}
+                  name="event_types"
+                  render={({ field }) => (
+                    <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
+                      {availableEventTypes.map((type) => {
+                        const checked = field.value.includes(type)
+                        return (
+                          <label key={type} className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(value) => {
+                                if (value) field.onChange([...field.value, type])
+                                else field.onChange(field.value.filter((t) => t !== type))
+                              }}
+                            />
+                            <span className="font-mono text-xs">{type}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )}
+                />
+              </div>
+            </div>
+
+            <SheetFooter>
+              <Button type="submit" disabled={createEndpoint.isPending}>
+                {createEndpoint.isPending ? 'Registering…' : 'Register endpoint'}
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
+      <SecretRevealDialog
+        secret={revealedSecret}
+        onOpenChange={(o) => !o && setRevealedSecret(null)}
+      />
+    </>
   )
 }

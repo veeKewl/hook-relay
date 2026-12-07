@@ -7,9 +7,36 @@ export interface Application {
   description: string | null
   environment: ApplicationEnvironment
   status: ApplicationStatus
+  supported_event_types: string[] | null
   created_at: string
   updated_at: string
   archived_at: string | null
+}
+
+export type EndpointStatus = 'active' | 'disabled' | 'archived'
+
+export interface WebhookEndpoint {
+  id: string
+  application_id: string
+  name: string
+  destination_url: string
+  description: string | null
+  status: EndpointStatus
+  signing_secret_prefix: string
+  secret_rotated_at: string
+  subscribed_event_types: EventSubscription[]
+  created_at: string
+  updated_at: string
+}
+
+export interface WebhookEndpointWithSecret extends WebhookEndpoint {
+  signing_secret: string
+}
+
+export interface EventSubscription {
+  id: string
+  event_type: string
+  created_at: string
 }
 
 export interface ApiErrorShape {

@@ -31,6 +31,7 @@ export interface CreateApplicationPayload {
   name: string
   description?: string
   environment?: Application['environment']
+  supported_event_types?: string[] | null
 }
 
 export function createApplication(

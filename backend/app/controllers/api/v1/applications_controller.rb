@@ -2,9 +2,7 @@ module Api
   module V1
     class ApplicationsController < BaseController
       include AuthenticatesWorkspace
-
-      DEFAULT_LIMIT = 25
-      MAX_LIMIT = 100
+      include CursorPaginatable
 
       def index
         scope = Current.workspace.applications
@@ -12,16 +10,12 @@ module Api
         scope = scope.where(environment: params[:environment]) if params[:environment].present?
         scope = scope.where("name ILIKE ?", "%#{sanitize_like(params[:q])}%") if params[:q].present?
         scope = scope.order(created_at: :asc, id: :asc)
-        scope = apply_cursor(scope, params[:cursor]) if params[:cursor].present?
 
-        limit = clamp_limit(params[:limit])
-        applications = scope.limit(limit + 1).to_a
-        has_more = applications.length > limit
-        applications = applications.first(limit)
+        page = paginate_cursor(scope, cursor: params[:cursor], limit: params[:limit])
 
         render json: {
-          data: applications.map { |app| serialize(app) },
-          meta: { next_cursor: has_more ? encode_cursor(applications.last) : nil, limit: limit }
+          data: page[:records].map { |app| serialize(app) },
+          meta: { next_cursor: page[:next_cursor], limit: page[:limit] }
         }
       end
 
@@ -42,8 +36,9 @@ module Api
 
       def update
         application = find_application!
+        restricted_keys = update_params.keys & %w[name description environment]
 
-        if application.archived?
+        if application.archived? && restricted_keys.any?
           render_error(:validation_failed, "Application must be restored before editing",
                        status: :unprocessable_content, details: { status: [ "must be restored before editing" ] })
           return
@@ -88,11 +83,21 @@ module Api
       end
 
       def create_params
-        params.permit(:name, :description, :environment)
+        params.permit(:name, :description, :environment).merge(supported_event_types_param)
       end
 
       def update_params
-        params.permit(:name, :description, :environment)
+        params.permit(:name, :description, :environment).merge(supported_event_types_param)
+      end
+
+      # Handled outside strong params' `permit(:key => [])` because that form
+      # drops the key entirely when the client sends an explicit `null`
+      # (the contract's documented way to revert to "supports everything").
+      def supported_event_types_param
+        return {} unless params.key?(:supported_event_types)
+
+        value = params[:supported_event_types]
+        { supported_event_types: value.nil? ? nil : Array(value).map(&:to_s) }
       end
 
       def serialize(application)
@@ -102,34 +107,11 @@ module Api
           description: application.description,
           environment: application.environment,
           status: application.status,
+          supported_event_types: application.supported_event_types,
           created_at: application.created_at.iso8601,
           updated_at: application.updated_at.iso8601,
           archived_at: application.archived_at&.iso8601
         }
-      end
-
-      def clamp_limit(raw_limit)
-        return DEFAULT_LIMIT if raw_limit.blank?
-
-        raw_limit.to_i.clamp(1, MAX_LIMIT)
-      end
-
-      def sanitize_like(value)
-        value.to_s.gsub(/[%_\\]/) { |char| "\\#{char}" }
-      end
-
-      def encode_cursor(application)
-        Base64.urlsafe_encode64({ created_at: application.created_at.iso8601(6), id: application.id }.to_json)
-      end
-
-      def apply_cursor(scope, cursor)
-        decoded = JSON.parse(Base64.urlsafe_decode64(cursor))
-        scope.where(
-          "(applications.created_at, applications.id) > (?, ?)",
-          decoded["created_at"], decoded["id"]
-        )
-      rescue ArgumentError, JSON::ParserError
-        scope
       end
     end
   end

@@ -3,6 +3,7 @@ class Application < ApplicationRecord
   STATUSES = %w[active archived].freeze
 
   belongs_to :workspace
+  has_many :webhook_endpoints, dependent: :restrict_with_exception
 
   before_validation :normalize_name
 
@@ -19,6 +20,7 @@ class Application < ApplicationRecord
   validates :description, length: { maximum: 1000 }, allow_blank: true
   validates :environment, inclusion: { in: ENVIRONMENTS }
   validates :status, inclusion: { in: STATUSES }
+  validate :supported_event_types_must_be_in_catalog
 
   def archive!
     return :already_archived if archived?
@@ -55,5 +57,12 @@ class Application < ApplicationRecord
 
   def normalize_name
     self.name = name.strip if name.present?
+  end
+
+  def supported_event_types_must_be_in_catalog
+    return if supported_event_types.nil?
+
+    invalid = supported_event_types - EventType::CATALOG
+    errors.add(:supported_event_types, "contains unsupported event type(s): #{invalid.join(', ')}") if invalid.any?
   end
 end

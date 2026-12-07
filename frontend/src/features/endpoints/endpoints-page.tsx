@@ -1,106 +1,113 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Pencil, Webhook } from 'lucide-react'
-import { toast } from 'sonner'
+import { Loader2, Webhook } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
-import { ApplicationSwitcher } from '@/components/application-switcher'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { EndpointStatusBadge } from '@/components/status-badge'
 import { EndpointFormSheet } from '@/features/endpoints/endpoint-form-sheet'
+import { EndpointDetailSheet } from '@/features/endpoints/endpoint-detail-sheet'
 import { SubscribedEventsList } from '@/features/endpoints/subscribed-events-list'
-import { useApplications } from '@/hooks/use-applications'
-import { useEndpoints, useSetEndpointActive } from '@/hooks/use-endpoints'
-import { useUiStore } from '@/stores/ui-store'
-import type { Endpoint } from '@/lib/types'
+import { useEndpointsList, useEventTypes } from '@/features/endpoints/queries'
+import { useApplicationsList } from '@/features/applications/queries'
+import type { WebhookEndpoint } from '@/lib/api/types'
 import { truncateMiddle } from '@/lib/format'
 
-const BEHAVIOR_LABELS: Record<Endpoint['simulatedBehavior'], string> = {
-  reliable: 'Reliable',
-  flaky: 'Flaky',
-  slow: 'Slow',
-  down: 'Down',
-}
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'disabled', label: 'Disabled' },
+  { value: 'archived', label: 'Archived' },
+] as const
 
 export function EndpointsPage() {
-  const { data: applications } = useApplications()
-  const selectedApplicationId = useUiStore((s) => s.selectedApplicationId)
-  const setSelectedApplicationId = useUiStore((s) => s.setSelectedApplicationId)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<'active' | 'disabled' | 'archived'>('active')
+  const [applicationId, setApplicationId] = useState<string>('all')
+  const [openEndpointId, setOpenEndpointId] = useState<string | null>(null)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  const { data: applicationsPages } = useApplicationsList()
+  const applications = applicationsPages?.pages.flatMap((page) => page.data) ?? []
+  const { data: eventTypesData } = useEventTypes()
+  const catalog = eventTypesData?.data ?? []
+
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useEndpointsList({
+      q: search || undefined,
+      status,
+      application_id: applicationId === 'all' ? undefined : applicationId,
+    })
+
+  const endpoints = data?.pages.flatMap((page) => page.data) ?? []
 
   useEffect(() => {
-    if (!selectedApplicationId && applications && applications.length > 0) {
-      setSelectedApplicationId(applications[0].id)
-    }
-  }, [applications, selectedApplicationId, setSelectedApplicationId])
+    if (typeof IntersectionObserver === 'undefined') return
+    const sentinel = sentinelRef.current
+    if (!sentinel) return
 
-  const applicationId = selectedApplicationId ?? applications?.[0]?.id
-  const { data: endpoints, isLoading } = useEndpoints(applicationId)
-  const setActive = useSetEndpointActive()
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        fetchNextPage()
+      }
+    })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
 
-  async function toggleActive(endpoint: Endpoint, active: boolean) {
-    await setActive.mutateAsync({ id: endpoint.id, active })
-    toast.success(active ? 'Endpoint enabled.' : 'Endpoint disabled.')
+  function applicationFor(endpoint: WebhookEndpoint) {
+    return applications.find((a) => a.id === endpoint.application_id)
   }
 
-  const columns: ColumnDef<Endpoint>[] = [
+  const columns: ColumnDef<WebhookEndpoint>[] = [
     {
-      accessorKey: 'description',
+      accessorKey: 'name',
       header: 'Endpoint',
       cell: ({ row }) => (
         <div>
-          <p className="text-sm font-medium text-foreground">
-            {row.original.description}
-          </p>
+          <p className="text-sm font-medium text-foreground">{row.original.name}</p>
           <p className="font-mono text-xs text-muted-foreground">
-            {truncateMiddle(row.original.url)}
+            {truncateMiddle(row.original.destination_url)}
           </p>
         </div>
       ),
     },
     {
-      accessorKey: 'subscribedEvents',
-      header: 'Subscribed events',
-      cell: ({ row }) => <SubscribedEventsList events={row.original.subscribedEvents} />,
-    },
-    {
-      accessorKey: 'simulatedBehavior',
-      header: 'Simulated behavior',
+      id: 'application',
+      header: 'Application',
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
-          {BEHAVIOR_LABELS[row.original.simulatedBehavior]}
+          {applicationFor(row.original)?.name ?? '—'}
         </span>
       ),
     },
     {
-      accessorKey: 'active',
-      header: 'Status',
-      cell: ({ row }) => <EndpointStatusBadge active={row.original.active} />,
-    },
-    {
-      id: 'actions',
-      header: '',
+      id: 'subscribed_event_types',
+      header: 'Subscribed events',
       cell: ({ row }) => (
-        <div
-          className="flex items-center justify-end gap-2"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Switch
-            checked={row.original.active}
-            onCheckedChange={(checked) => toggleActive(row.original, checked)}
-            aria-label={row.original.active ? 'Disable endpoint' : 'Enable endpoint'}
-          />
-          <EndpointFormSheet
-            applications={applications ?? []}
-            endpoint={row.original}
-            trigger={
-              <Button variant="ghost" size="icon-sm" aria-label="Edit endpoint">
-                <Pencil className="size-3.5" />
-              </Button>
+        <div onClick={(e) => e.stopPropagation()}>
+          <SubscribedEventsList
+            endpointId={row.original.id}
+            subscriptions={row.original.subscribed_event_types}
+            availableEventTypes={
+              applicationFor(row.original)?.supported_event_types ?? catalog
             }
           />
         </div>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => (
+        <EndpointStatusBadge active={row.original.status === 'active'} />
       ),
     },
   ]
@@ -109,37 +116,74 @@ export function EndpointsPage() {
     <div className="pb-12">
       <PageHeader
         title="Endpoints"
-        description="Where events are delivered, and how each one behaves in the simulation."
+        description="Where HookRelay will send each application's events."
         action={
           <EndpointFormSheet
-            applications={applications ?? []}
-            defaultApplicationId={applicationId}
+            defaultApplicationId={applicationId === 'all' ? undefined : applicationId}
           />
         }
       />
-      <div className="flex items-center justify-between px-6 py-4 sm:px-8">
-        <ApplicationSwitcher
-          applications={applications ?? []}
-          value={applicationId ?? null}
-          onChange={setSelectedApplicationId}
+      <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
+        <Input
+          placeholder="Search by name"
+          className="w-full max-w-xs sm:w-56"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
         />
+        <Select value={applicationId} onValueChange={setApplicationId}>
+          <SelectTrigger className="w-48" aria-label="Filter by application">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All applications</SelectItem>
+            {applications.map((app) => (
+              <SelectItem key={app.id} value={app.id}>
+                {app.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
+          <SelectTrigger className="w-36" aria-label="Filter by status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="px-6 pb-6 sm:px-8">
         <div className="rounded-lg border border-border">
           <DataTable
             columns={columns}
-            data={endpoints ?? []}
+            data={endpoints}
             isLoading={isLoading}
+            onRowClick={(endpoint) => setOpenEndpointId(endpoint.id)}
             emptyState={
               <EmptyState
                 icon={Webhook}
-                title="No endpoints for this application"
-                description="Register an endpoint to start receiving events."
+                title="No endpoints match"
+                description="Register an endpoint to start receiving events, or adjust your search and filters."
               />
             }
           />
+          {hasNextPage && (
+            <div ref={sentinelRef} className="flex items-center justify-center py-4">
+              {isFetchingNextPage && (
+                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              )}
+            </div>
+          )}
         </div>
       </div>
+      <EndpointDetailSheet
+        endpointId={openEndpointId}
+        onOpenChange={(open) => !open && setOpenEndpointId(null)}
+      />
     </div>
   )
 }

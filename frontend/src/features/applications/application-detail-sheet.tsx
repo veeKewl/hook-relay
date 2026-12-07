@@ -22,7 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ApplicationStatusBadge } from '@/components/status-badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ApplicationStatusBadge, EndpointStatusBadge } from '@/components/status-badge'
 import {
   applicationFormSchema,
   APPLICATION_ENVIRONMENTS,
@@ -34,6 +35,7 @@ import {
   useRestoreApplication,
   useUpdateApplication,
 } from '@/features/applications/queries'
+import { useEndpointsList, useEventTypes } from '@/features/endpoints/queries'
 import { ApiError } from '@/lib/api/http-client'
 import { relativeTime } from '@/lib/format'
 
@@ -49,6 +51,12 @@ export function ApplicationDetailSheet({
   const updateApplication = useUpdateApplication()
   const archiveApplication = useArchiveApplication()
   const restoreApplication = useRestoreApplication()
+  const { data: eventTypesData } = useEventTypes()
+  const catalog = eventTypesData?.data ?? []
+  const { data: endpointsPages } = useEndpointsList({
+    application_id: applicationId ?? undefined,
+  })
+  const endpoints = endpointsPages?.pages.flatMap((page) => page.data) ?? []
 
   const form = useForm<ApplicationFormInput>({
     resolver: zodResolver(applicationFormSchema),
@@ -103,6 +111,29 @@ export function ApplicationDetailSheet({
         ? 'Already archived.'
         : 'Application archived.',
     )
+  }
+
+  async function handleToggleEventType(type: string, enabled: boolean) {
+    const current = application!.supported_event_types ?? catalog
+    const next = enabled ? [...current, type] : current.filter((t) => t !== type)
+    await updateApplication.mutateAsync({
+      id: application!.id,
+      payload: { supported_event_types: next },
+    })
+  }
+
+  async function handleStartRestricting() {
+    await updateApplication.mutateAsync({
+      id: application!.id,
+      payload: { supported_event_types: catalog },
+    })
+  }
+
+  async function handleSupportAll() {
+    await updateApplication.mutateAsync({
+      id: application!.id,
+      payload: { supported_event_types: null },
+    })
   }
 
   async function handleRestore() {
@@ -196,6 +227,64 @@ export function ApplicationDetailSheet({
             </Button>
           )}
         </form>
+
+        <div className="space-y-2 px-4 pt-4">
+          <Label>Supported event types</Label>
+          {application.supported_event_types === null ? (
+            <p className="text-xs text-muted-foreground">
+              All event types are supported.{' '}
+              <button
+                type="button"
+                className="underline"
+                onClick={handleStartRestricting}
+              >
+                Restrict…
+              </button>
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
+                {catalog.map((type) => (
+                  <label key={type} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={application.supported_event_types!.includes(type)}
+                      onCheckedChange={(checked) =>
+                        handleToggleEventType(type, Boolean(checked))
+                      }
+                    />
+                    <span className="font-mono text-xs">{type}</span>
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline"
+                onClick={handleSupportAll}
+              >
+                Support all event types
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="space-y-2 px-4 pt-4">
+          <Label>Endpoints</Label>
+          {endpoints.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No endpoints registered yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {endpoints.map((endpoint) => (
+                <li
+                  key={endpoint.id}
+                  className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+                >
+                  <span className="text-sm text-foreground">{endpoint.name}</span>
+                  <EndpointStatusBadge active={endpoint.status === 'active'} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         <SheetFooter>
           {isArchived ? (
