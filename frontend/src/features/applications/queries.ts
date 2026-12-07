@@ -38,7 +38,10 @@ export function useApplicationsList(
 export function useApplicationsMap(): Map<string, string> {
   const { data } = useApplicationsList()
   return useMemo(
-    () => new Map((data?.pages.flatMap((page) => page.data) ?? []).map((a) => [a.id, a.name])),
+    () =>
+      new Map(
+        (data?.pages.flatMap((page) => page.data) ?? []).map((a) => [a.id, a.name]),
+      ),
     [data],
   )
 }

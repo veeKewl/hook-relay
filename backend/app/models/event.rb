@@ -1,6 +1,10 @@
 # A single occurrence an application published to HookRelay (spec FR-001,
 # FR-011). Immutable once created: no updated_at, no in-place edits.
 class Event < ApplicationRecord
+  self.filter_attributes += [ :payload, :idempotency_key ]
+
+  attribute :payload, ExactEventPayload.new
+
   belongs_to :application
   has_many :deliveries, dependent: :restrict_with_exception
 

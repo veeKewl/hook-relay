@@ -45,8 +45,9 @@ RSpec.describe Delivery, type: :model do
 
     it "re-claims a stale processing row with attempts_count 1, closing the dangling attempt as interrupted" do
       delivery = build_delivery(status: "processing", attempts_count: 1,
-                                 last_attempt_started_at: 1.hour.ago, current_attempt_id: SecureRandom.uuid)
-      DeliveryAttempt.create!(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+                                 last_attempt_started_at: 40.seconds.ago)
+      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: 40.seconds.ago)
+      delivery.update!(current_attempt_id: attempt.id)
 
       attempt_id = Delivery.claim(delivery.id)
       delivery.reload
@@ -66,13 +67,14 @@ RSpec.describe Delivery, type: :model do
     end
   end
 
-  describe ".force_fail_if_exhausted" do
+  describe ".expire_processing" do
     it "marks a stale, exhausted processing delivery failed and closes its open attempt" do
       delivery = build_delivery(status: "processing", attempts_count: 2,
-                                 last_attempt_started_at: 1.hour.ago, current_attempt_id: SecureRandom.uuid)
-      DeliveryAttempt.create!(delivery: delivery, attempt_number: 2, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+                                 last_attempt_started_at: 1.hour.ago)
+      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+      delivery.update!(current_attempt_id: attempt.id)
 
-      Delivery.force_fail_if_exhausted(delivery.id)
+      Delivery.expire_processing(delivery.id)
       delivery.reload
 
       expect(delivery.status).to eq("failed")
@@ -82,21 +84,72 @@ RSpec.describe Delivery, type: :model do
     it "is a no-op when the delivery no longer matches (already resolved, or not actually stale/exhausted)" do
       delivery = build_delivery(status: "delivered", attempts_count: 2, last_attempt_started_at: 1.hour.ago)
 
-      expect { Delivery.force_fail_if_exhausted(delivery.id) }.not_to change { delivery.reload.status }
+      expect { Delivery.expire_processing(delivery.id) }.not_to change { delivery.reload.status }
     end
   end
 
   describe "terminal-status safety (no reversal race)" do
     it "never lets a late real completion overwrite a delivery already force-failed" do
       delivery = build_delivery(status: "processing", attempts_count: 2,
-                                 last_attempt_started_at: 1.hour.ago, current_attempt_id: SecureRandom.uuid)
+                                 last_attempt_started_at: 1.hour.ago)
       attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+      delivery.update!(current_attempt_id: attempt.id)
 
-      Delivery.force_fail_if_exhausted(delivery.id)
+      Delivery.expire_processing(delivery.id)
       # The "real" worker, unaware it was already force-failed, now tries to complete normally.
       Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt.id, outcome: "delivered", http_status: 200)
 
       expect(delivery.reload.status).to eq("failed")
     end
+  end
+
+  it "rejects a destination from a different application in the database" do
+    delivery = create(:delivery)
+    endpoint = create(:webhook_endpoint)
+    expect { delivery.update_columns(webhook_endpoint_id: endpoint.id) }
+      .to raise_error(ActiveRecord::InvalidForeignKey)
+  end
+
+  it "rejects unsupported statuses and attempt counts in the database" do
+    delivery = create(:delivery)
+    expect { Delivery.transaction(requires_new: true) { delivery.update_columns(status: "unknown") } }
+      .to raise_error(ActiveRecord::StatementInvalid, /deliveries_valid_status/)
+    expect { delivery.update_columns(attempts_count: 3) }
+      .to raise_error(ActiveRecord::StatementInvalid, /deliveries_valid_attempt_count/)
+  end
+  it "never replaces an authorized sender of unknown disposition" do
+    delivery = build_delivery
+    attempt_id = Delivery.claim(delivery.id)
+    expect(Delivery.authorize_send(delivery.id, attempt_id)).to be true
+    expect(Delivery.authorize_send(delivery.id, attempt_id)).to be false
+    delivery.update_columns(last_attempt_started_at: 40.seconds.ago)
+    expect(Delivery.claim(delivery.id)).to be_nil
+    delivery.update_columns(last_attempt_started_at: 100.seconds.ago)
+    Delivery.expire_processing(delivery.id)
+    expect(Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt_id, outcome: "delivered")).to be false
+    expect(delivery.reload.status).to eq("failed")
+    expect(delivery.attempts.sole.error_category).to eq("interrupted")
+  end
+
+  it "allows one recovery after the original worker records confirmed transport closure" do
+    delivery = build_delivery
+    first = Delivery.claim(delivery.id)
+    expect(Delivery.authorize_send(delivery.id, first)).to be true
+    expect(Delivery.record_transport_closure(delivery.id, first)).to be true
+    delivery.update_columns(last_attempt_started_at: 40.seconds.ago)
+
+    second = Delivery.claim(delivery.id)
+    expect(second).to be_present
+    expect(second).not_to eq(first)
+    expect(Delivery.authorize_send(delivery.id, first)).to be false
+    expect(Delivery.authorize_send(delivery.id, second)).to be true
+    expect(delivery.attempts.find(first).error_category).to eq("interrupted")
+  end
+  it "rejects a current attempt belonging to another delivery in the database" do
+    first = create(:delivery)
+    other_attempt_id = Delivery.claim(create(:delivery).id)
+
+    expect { first.update_columns(current_attempt_id: other_attempt_id) }
+      .to raise_error(ActiveRecord::InvalidForeignKey)
   end
 end

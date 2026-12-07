@@ -1,4 +1,10 @@
-import { AlertCircle, CheckCircle2, CircleDashed, Loader2, type LucideIcon } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleDashed,
+  Loader2,
+  type LucideIcon,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { DeliveryStatus } from '@/lib/api/types'
 
@@ -50,6 +56,7 @@ export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
 }
 
 const ERROR_CATEGORY_LABELS: Record<string, string> = {
+  invalid_response: 'Destination returned an invalid HTTP response',
   http_error: 'Destination returned an error response',
   redirect_not_followed: 'Destination returned a redirect (not followed)',
   timeout: 'Request timed out',
@@ -63,5 +70,5 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
 
 export function describeErrorCategory(category: string | null): string | null {
   if (!category) return null
-  return ERROR_CATEGORY_LABELS[category] ?? category
+  return ERROR_CATEGORY_LABELS[category] ?? 'Delivery failed'
 }

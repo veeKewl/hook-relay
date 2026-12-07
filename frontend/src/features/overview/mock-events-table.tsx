@@ -77,7 +77,10 @@ export function MockEventsTable({
           />
         }
       />
-      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => !open && setSelected(null)}
+      >
         <DialogContent className="max-w-xl">
           {selected && (
             <>

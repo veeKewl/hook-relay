@@ -11,7 +11,7 @@ class WebhookEndpoint < ApplicationRecord
   # logging, not raw ActiveRecord SQL log output (confirmed live: an
   # INSERT's logged SQL showed the full digest/ciphertext values
   # unredacted before this was added).
-  self.filter_attributes += [ :signing_secret_digest, :signing_secret_ciphertext ]
+  self.filter_attributes += [ :signing_secret_digest, :signing_secret_ciphertext, :destination_url ]
 
   # Separately-encrypted-at-rest signing secret usable by the delivery
   # pipeline (specs/003-event-ingestion-delivery FR-031) — a narrow,

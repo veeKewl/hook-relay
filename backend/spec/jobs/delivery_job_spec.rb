@@ -1,6 +1,7 @@
 require "rails_helper"
 
 RSpec.describe DeliveryJob do
+  before { stub_http_peer }
   let(:application) { create(:application) }
   let(:endpoint) { create(:webhook_endpoint, application: application, destination_url: "https://safe.example.com/hook") }
   let(:event) { create(:event, application: application) }
@@ -52,5 +53,20 @@ RSpec.describe DeliveryJob do
     parsed = JSON.parse(dispatcher_logs.first)
     expect(parsed["delivery_id"]).to eq(delivery.id)
     expect(parsed["outcome"]).to eq("delivered")
+  end
+
+  it "does not replace an authorized sender that pauses immediately before writing" do
+    allow(Deliveries::SafeRequestClient).to receive(:call) do |before_send:, **|
+      expect(before_send.call).to be true
+      delivery.update_columns(last_attempt_started_at: 91.seconds.ago)
+      Delivery.expire_processing(delivery.id)
+      described_class.new.perform(delivery.id)
+      Deliveries::SafeRequestClient::Result.new(outcome: "delivered", http_status: 200)
+    end
+
+    described_class.new.perform(delivery.id)
+    expect(Deliveries::SafeRequestClient).to have_received(:call).once
+    expect(delivery.reload.status).to eq("failed")
+    expect(delivery.attempts.sole.error_category).to eq("interrupted")
   end
 end

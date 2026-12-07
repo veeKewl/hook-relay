@@ -9,6 +9,22 @@ jobs:
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RAILS_ENV: test
+      DATABASE_HOST: localhost
+      VITE_WORKSPACE_TOKEN: wst_ci_browser_fixture
+      VITE_API_PROXY_TARGET: http://localhost:3001
     defaults:
       run:
         working-directory: frontend
@@ -31,6 +47,32 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Audit dependencies
+        run: pnpm audit
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          working-directory: backend
+          bundler-cache: true
+
+      - name: Start browser test API without a delivery worker
+        working-directory: backend
+        run: |
+          bin/rails db:prepare
+          bin/rails runner 'Workspace.create!(name: "CI browser tests", api_token: ENV.fetch("VITE_WORKSPACE_TOKEN"))'
+          bin/rails server -p 3001 > "$RUNNER_TEMP/hookrelay-browser-api.log" 2>&1 &
+          curl --retry 15 --retry-delay 1 --retry-connrefused -fsS http://localhost:3001/api/v1/health
+
+      - name: Browser tests
+        run: pnpm test:e2e
 
       - name: Unit tests
         run: pnpm test

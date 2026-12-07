@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { ApiErrorShape } from '@/lib/api/types'
 
 export class ApiError extends Error {
@@ -14,7 +15,18 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
+const deliveryBaseUrl =
+  import.meta.env.VITE_DELIVERY_API_BASE_URL ??
+  (API_BASE_URL.endsWith('/v1') ? API_BASE_URL.replace(/\/v1$/, '/v2') : '/api/v2')
+
+const errorSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.record(z.string(), z.array(z.string())).optional(),
+  }),
+})
 
 /**
  * Interim auth seam (specs/001-application-management/research.md §2): a
@@ -27,21 +39,39 @@ function workspaceToken(): string {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; version?: 'v2' } & (
+    { body?: unknown; jsonBody?: never } | { jsonBody: string; body?: never }
+  ) = {},
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Workspace-Token': workspaceToken(),
+  const response = await fetch(
+    `${options.version === 'v2' ? deliveryBaseUrl : API_BASE_URL}${path}`,
+    {
+      method: options.method ?? 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Workspace-Token': workspaceToken(),
+      },
+      body:
+        options.jsonBody ??
+        (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     },
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  })
+  )
 
   const body = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    throw new ApiError(response.status, body as ApiErrorShape)
+    const parsed = errorSchema.safeParse(body)
+    throw new ApiError(
+      response.status,
+      parsed.success
+        ? parsed.data
+        : {
+            error: {
+              code: 'request_failed',
+              message: 'The server could not complete the request.',
+            },
+          },
+    )
   }
 
   return body as T

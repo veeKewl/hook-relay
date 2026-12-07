@@ -199,3 +199,47 @@ Keys page or `POST /api/v1/applications/:id/api_keys`.
 
 Visual design, the application's domain model, and all product features are
 intentionally out of scope for this phase and will follow in subsequent work.
+
+### Phase 5 delivery cutover
+
+The delivery table is the durable queue handoff. Publication commits the event
+and matching deliveries in one transaction. A Sidekiq sweep submits committed
+deliveries to Redis, and a separate PostgreSQL-only pass closes expired attempts
+even when an enqueue is blocked.
+
+An attempt must commit its send authorization before entering the HTTP client.
+HookRelay can recover an interrupted attempt only after fencing it before
+authorization or confirming its transport has closed. A database session loss
+or an expired lease cannot prove an HTTP sender stopped. After the deadline,
+an unresolved delivery is marked **Failed — outcome unknown** with no
+replacement send. Receivers should deduplicate by logical delivery ID.
+This also avoids holding a PostgreSQL lock during network I/O.
+
+Deploy the v2 delivery-history readers and move the dashboard and known
+consumers before retiring the legacy v1 delivery reads. For the private migration
+window only, set LEGACY_DELIVERY_HISTORY=true on both the API and worker.
+At cutover leave it disabled on both services. V1 delivery history returns
+410, while v2 keeps historical outcome metadata and shows only destination
+origins. Raw receiver content is no longer captured. Event publishing and
+authorized event inspection remain under v1.
+
+When Docker Desktop starts an existing stack after a code update, apply any pending
+migrations from the repository root. The worker refuses to start delivery work
+until the schema is ready.
+
+```bash
+docker compose stop sidekiq
+docker compose exec backend bin/rails db:migrate
+docker compose start sidekiq
+docker compose exec backend curl -fsS http://localhost:3001/api/v1/health
+```
+
+Drain and stop the old Sidekiq workers before running the send-ownership
+migration. Unfinished legacy attempts are conservatively marked as potentially
+authorized. Reversing that data migration would erase the only record of
+uncertain send ownership, so it is irreversible. For a rollback, stop the
+updated workers and reconcile existing Processing attempts before starting old
+workers. Keep v1 raw history disabled once retired.
+
+See [Phase 5 validation](specs/004-verify-webhook-delivery/quickstart.md) for
+the automated gates and separate local and external smoke tests.

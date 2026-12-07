@@ -45,13 +45,17 @@ export function AttemptTimeline({ attempts }: { attempts: DeliveryAttempt[] }) {
               <AttemptOutcomeBadge outcome={attempt.outcome} />
             </div>
             <span className="text-xs text-muted-foreground">
-              {absoluteTime(attempt.started_at)}
+              {attempt.request_started_at
+                ? `Sent ${absoluteTime(attempt.request_started_at)}`
+                : `Started ${absoluteTime(attempt.started_at)}`}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground">HTTP status</p>
-              <p className="font-mono text-sm text-foreground">{attempt.http_status ?? '—'}</p>
+              <p className="font-mono text-sm text-foreground">
+                {attempt.http_status ?? '—'}
+              </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Latency</p>
@@ -62,18 +66,15 @@ export function AttemptTimeline({ attempts }: { attempts: DeliveryAttempt[] }) {
             <div>
               <p className="text-xs text-muted-foreground">Result</p>
               <p className="text-sm text-foreground">
-                {describeErrorCategory(attempt.error_category) ?? 'Accepted'}
+                {describeErrorCategory(attempt.error_category) ??
+                  (attempt.outcome === 'delivered'
+                    ? 'Accepted'
+                    : attempt.outcome
+                      ? 'Failed'
+                      : 'Awaiting outcome')}
               </p>
             </div>
           </div>
-          {attempt.response_excerpt && (
-            <div className="space-y-1 border-t border-border px-4 py-3">
-              <p className="text-xs text-muted-foreground">Response excerpt</p>
-              <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-xs text-foreground">
-                {attempt.response_excerpt}
-              </pre>
-            </div>
-          )}
         </li>
       ))}
     </ol>

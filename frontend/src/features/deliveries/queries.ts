@@ -1,21 +1,28 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { getDelivery, listDeliveries, type ListDeliveriesParams } from '@/lib/api/deliveries'
+import {
+  getDelivery,
+  listDeliveries,
+  type ListDeliveriesParams,
+} from '@/lib/api/deliveries'
 import type { DeliveryStatus } from '@/lib/api/types'
 
 const deliveriesKey = (filters: Omit<ListDeliveriesParams, 'cursor'>) =>
   ['real-deliveries', filters] as const
 
-export function useDeliveriesList(filters: Omit<ListDeliveriesParams, 'cursor' | 'limit'> = {}) {
+export function useDeliveriesList(
+  filters: Omit<ListDeliveriesParams, 'cursor' | 'limit'> = {},
+) {
   return useInfiniteQuery({
     queryKey: deliveriesKey(filters),
     queryFn: ({ pageParam }: { pageParam?: string }) =>
       listDeliveries({ ...filters, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.meta.next_cursor ?? undefined,
+    refetchInterval: 2000,
   })
 }
 
-const TERMINAL_STATUSES: DeliveryStatus[] = [ 'delivered', 'failed' ]
+const TERMINAL_STATUSES: DeliveryStatus[] = ['delivered', 'failed']
 
 // Polls while a delivery's own status is still pending/processing (SC-008:
 // reflect a destination's response within 5s of it actually responding,
@@ -23,7 +30,7 @@ const TERMINAL_STATUSES: DeliveryStatus[] = [ 'delivered', 'failed' ]
 // status.
 export function useDelivery(id: string | undefined) {
   return useQuery({
-    queryKey: [ 'real-delivery', id ],
+    queryKey: ['real-delivery', id],
     queryFn: () => getDelivery(id as string),
     enabled: Boolean(id),
     refetchInterval: (query) => {

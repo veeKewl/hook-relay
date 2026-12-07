@@ -2,7 +2,7 @@ module EventType
   CATALOG = %w[
     order.created order.updated order.cancelled
     payment.succeeded payment.failed
-    invoice.paid customer.created subscription.updated
+    invoice.paid customer.created subscription.updated task.completed
   ].freeze
 
   def self.valid?(name)

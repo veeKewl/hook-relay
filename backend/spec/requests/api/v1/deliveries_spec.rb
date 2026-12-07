@@ -1,6 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Api::V1::Deliveries", type: :request do
+  before { allow(DeliveryHistory).to receive(:legacy_enabled?).and_return(true) }
   let(:workspace) { create(:workspace) }
   let(:other_workspace) { create(:workspace) }
   let(:application) { create(:application, workspace: workspace) }
@@ -63,5 +64,13 @@ RSpec.describe "Api::V1::Deliveries", type: :request do
       expect(body["destination_url"]).to eq(original_url)
       expect(body["attempts"].first["destination_url"]).to eq(original_url)
     end
+  end
+  it "keeps malformed response failures in the original v1 enum in list and detail" do
+    delivery.attempts.sole.update!(outcome: "failed", error_category: "invalid_response", http_status: nil)
+    delivery.update!(status: "failed")
+    get "/api/v1/deliveries", headers: headers
+    expect(response.parsed_body.dig("data", 0, "attempts", 0, "error_category")).to eq("connection_failed")
+    get "/api/v1/deliveries/#{delivery.id}", headers: headers
+    expect(response.parsed_body.dig("data", "attempts", 0, "error_category")).to eq("connection_failed")
   end
 end

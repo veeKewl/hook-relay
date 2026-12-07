@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { ApplicationSwitcher, ALL_APPLICATIONS } from '@/components/application-switcher'
@@ -26,10 +27,16 @@ export function EventsPage() {
     isLoading,
     isError,
     refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
   } = useEventsList(
     applicationFilter === ALL_APPLICATIONS ? {} : { application_id: applicationFilter },
   )
-  const events = useMemo(() => eventsPages?.pages.flatMap((page) => page.data) ?? [], [eventsPages])
+  const events = useMemo(
+    () => eventsPages?.pages.flatMap((page) => page.data) ?? [],
+    [eventsPages],
+  )
 
   const filtered = useMemo(() => {
     if (!search.trim()) return events
@@ -77,8 +84,22 @@ export function EventsPage() {
           />
         ) : (
           <div className="rounded-lg border border-border">
-            <EventsTable events={filtered} isLoading={isLoading} />
+            <EventsTable
+              key={applicationFilter}
+              events={filtered}
+              isLoading={isLoading}
+            />
           </div>
+        )}
+        {hasNextPage && (
+          <Button
+            className="mt-3"
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage ? 'Loading…' : 'Load more'}
+          </Button>
         )}
       </div>
     </div>

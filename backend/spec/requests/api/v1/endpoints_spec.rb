@@ -317,4 +317,27 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+  it "redacts destination URLs in request and SQL logs while returning the configured URL" do
+    value = "https://example.com/private?custom=synthetic-sensitive-component"
+    output = StringIO.new
+    capture = ActiveSupport::Logger.new(output)
+    [ Rails.logger, ActiveRecord::Base.logger ].uniq.each { |logger| logger.broadcast_to(capture) }
+
+    post "/api/v1/endpoints",
+      params: { application_id: application.id, name: "Sensitive destination", destination_url: value }, headers: headers, as: :json
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body.dig("data", "destination_url")).to eq(value)
+
+    id = response.parsed_body.dig("data", "id")
+    revised = "#{value}-edited"
+    patch "/api/v1/endpoints/#{id}",
+      params: { destination_url: revised }, headers: headers, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.dig("data", "destination_url")).to eq(revised)
+    expect(WebhookEndpoint.find(id).inspect).not_to include("synthetic-sensitive-component")
+    expect(output.string).to include("[FILTERED]")
+    expect(output.string).not_to include("synthetic-sensitive-component")
+  ensure
+    [ Rails.logger, ActiveRecord::Base.logger ].uniq.each { |logger| logger.stop_broadcasting_to(capture) } if capture
+  end
 end

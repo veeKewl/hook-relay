@@ -18,13 +18,26 @@ export function EventDetailSheet({
   eventId: string | null
   onOpenChange: (open: boolean) => void
 }) {
-  const { data, isLoading } = useEvent(eventId ?? undefined)
+  const { data, isLoading, isError, refetch } = useEvent(eventId ?? undefined)
   const event = data?.data
 
   return (
     <Sheet open={eventId !== null} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {!isLoading && event && (
+        {!event && (
+          <SheetHeader>
+            <SheetTitle>Event details</SheetTitle>
+            <SheetDescription>
+              {isLoading ? 'Loading event…' : 'Event history'}
+            </SheetDescription>
+            {isError && (
+              <button className="text-sm underline" onClick={() => void refetch()}>
+                Could not load event. Retry
+              </button>
+            )}
+          </SheetHeader>
+        )}
+        {event && (
           <>
             <SheetHeader>
               <SheetTitle className="flex items-center gap-2 font-mono text-sm font-normal">
@@ -35,7 +48,7 @@ export function EventDetailSheet({
             <div className="flex-1 space-y-5 px-4">
               <div>
                 <p className="mb-1.5 text-xs text-muted-foreground">Payload</p>
-                <JsonViewer value={event.payload} className="max-h-96" />
+                <JsonViewer value={event.payload_json} className="max-h-96" />
               </div>
               <div>
                 <p className="mb-1.5 text-xs text-muted-foreground">

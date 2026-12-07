@@ -7,8 +7,12 @@ import type {
 
 // Not paginated (contracts/application-api-keys-api.md): an application's
 // key count is expected to stay small.
-export function listApiKeys(applicationId: string): Promise<{ data: ApplicationApiKey[] }> {
-  return apiRequest<{ data: ApplicationApiKey[] }>(`/applications/${applicationId}/api_keys`)
+export function listApiKeys(
+  applicationId: string,
+): Promise<{ data: ApplicationApiKey[] }> {
+  return apiRequest<{ data: ApplicationApiKey[] }>(
+    `/applications/${applicationId}/api_keys`,
+  )
 }
 
 export function createApiKey(

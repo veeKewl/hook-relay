@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/page-header'
 import { ApplicationSwitcher, ALL_APPLICATIONS } from '@/components/application-switcher'
 import { ErrorState } from '@/components/error-state'
@@ -41,8 +42,12 @@ export function DeliveriesPage() {
     isLoading,
     isError,
     refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
   } = useDeliveriesList({
-    application_id: applicationFilter === ALL_APPLICATIONS ? undefined : applicationFilter,
+    application_id:
+      applicationFilter === ALL_APPLICATIONS ? undefined : applicationFilter,
     status: status === 'all' ? undefined : status,
   })
   const deliveries = useMemo(
@@ -60,7 +65,10 @@ export function DeliveriesPage() {
         <ApplicationSwitcher
           applications={applications}
           value={applicationFilter}
-          onChange={setSelectedApplicationId}
+          onChange={(id) => {
+            setOpenDeliveryId(null)
+            setSelectedApplicationId(id)
+          }}
           allowAll
         />
         <Select
@@ -94,6 +102,16 @@ export function DeliveriesPage() {
               onRowClick={(delivery) => setOpenDeliveryId(delivery.id)}
             />
           </div>
+        )}
+        {hasNextPage && (
+          <Button
+            className="mt-3"
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage ? 'Loading…' : 'Load more'}
+          </Button>
         )}
       </div>
       <DeliveryDetailSheet

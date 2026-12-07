@@ -22,7 +22,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { publishTestEventSchema, type PublishTestEventInput } from '@/features/events/schemas'
+import {
+  publishTestEventSchema,
+  type PublishTestEventInput,
+} from '@/features/events/schemas'
 import { usePublishTestEvent } from '@/features/events/queries'
 import { useEventTypes } from '@/features/endpoints/queries'
 import { samplePayload } from '@/lib/sample-payloads'
@@ -30,7 +33,16 @@ import { ApiError } from '@/lib/api/http-client'
 import type { Application } from '@/lib/api/types'
 import type { EventType } from '@/lib/types'
 
-function supportedEventTypes(application: Application | undefined, catalog: string[]): string[] {
+function testPayload(type: string) {
+  return type === 'task.completed'
+    ? { task_id: 123, title: 'Synthetic delivery check', status: 'DONE' }
+    : samplePayload(type as EventType)
+}
+
+function supportedEventTypes(
+  application: Application | undefined,
+  catalog: string[],
+): string[] {
   if (!application || application.supported_event_types === null) return catalog
   return application.supported_event_types
 }
@@ -81,7 +93,7 @@ function PublishEventForm({
     defaultValues: {
       application_id: defaultApplicationId ?? applications[0]?.id ?? '',
       type: catalog[0] ?? '',
-      payload: JSON.stringify(samplePayload((catalog[0] ?? 'order.created') as EventType), null, 2),
+      payload: JSON.stringify(testPayload(catalog[0] ?? 'order.created'), null, 2),
     },
   })
 
@@ -91,7 +103,7 @@ function PublishEventForm({
   const availableEventTypes = supportedEventTypes(selectedApplication, catalog)
 
   useEffect(() => {
-    if (type) form.setValue('payload', JSON.stringify(samplePayload(type as EventType), null, 2))
+    if (type) form.setValue('payload', JSON.stringify(testPayload(type), null, 2))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type])
 
@@ -99,13 +111,13 @@ function PublishEventForm({
     try {
       const result = await publishEvent.mutateAsync({
         applicationId: values.application_id,
-        payload: { type: values.type, data: JSON.parse(values.payload) },
+        payload: { type: values.type, dataJson: values.payload },
       })
       const deliveryCount = result.data.deliveries.length
       if (deliveryCount === 0) {
         toast.warning('Event published, but no active endpoint is subscribed to it.')
       } else {
-        toast.success(`Event published — ${deliveryCount} delivery attempt(s) dispatched.`)
+        toast.success(`Event accepted. ${deliveryCount} matching delivery record(s).`)
       }
       onDone()
     } catch (error) {
@@ -181,7 +193,9 @@ function PublishEventForm({
           {...form.register('payload')}
         />
         {form.formState.errors.payload && (
-          <p className="text-xs text-destructive">{form.formState.errors.payload.message}</p>
+          <p className="text-xs text-destructive">
+            {form.formState.errors.payload.message}
+          </p>
         )}
       </div>
 

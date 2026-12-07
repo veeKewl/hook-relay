@@ -24,7 +24,7 @@ module Api
 
       def show
         event = find_event!
-        render json: { data: serialize(event) }
+        render json: { data: serialize(event).merge(payload_json: JSON.pretty_generate(event.payload)) }
       end
 
       private

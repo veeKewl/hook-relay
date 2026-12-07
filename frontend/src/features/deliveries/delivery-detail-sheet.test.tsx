@@ -18,7 +18,7 @@ const baseDelivery = {
   event_id: 'evt_1',
   webhook_endpoint_id: 'ep_1',
   application_id: 'app_1',
-  destination_url: 'https://example.com/hook',
+  destination_origin: 'https://example.com',
   attempts: [],
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),

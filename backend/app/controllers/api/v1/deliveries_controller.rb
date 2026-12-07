@@ -1,34 +1,15 @@
 module Api
   module V1
     class DeliveriesController < BaseController
-      include AuthenticatesWorkspace
-      include CursorPaginatable
-
-      def index
-        scope = Current.workspace.deliveries
-        scope = scope.where(application_id: params[:application_id]) if params[:application_id].present?
-        scope = scope.where(event_id: params[:event_id]) if params[:event_id].present?
-        scope = scope.where(webhook_endpoint_id: params[:webhook_endpoint_id]) if params[:webhook_endpoint_id].present?
-        scope = scope.where(status: params[:status]) if params[:status].present?
-        scope = scope.order("deliveries.created_at DESC, deliveries.id DESC")
-
-        page = paginate_cursor(scope, cursor: params[:cursor], limit: params[:limit], direction: :desc)
-
-        render json: {
-          data: page[:records].map { |delivery| serialize(delivery, include_excerpt: false) },
-          meta: { next_cursor: page[:next_cursor], limit: page[:limit] }
-        }
-      end
-
-      def show
-        delivery = find_delivery!
-        render json: { data: serialize(delivery, include_excerpt: true) }
-      end
+      include ReadsDeliveryHistory
+      before_action :require_legacy_history
 
       private
 
-      def find_delivery!
-        Current.workspace.deliveries.find(params[:id])
+      def require_legacy_history
+        return if DeliveryHistory.legacy_enabled?
+
+        render_error(:delivery_history_retired, "Use /api/v2/deliveries for delivery history", status: :gone)
       end
 
       def serialize(delivery, include_excerpt:)
@@ -53,7 +34,7 @@ module Api
           outcome: attempt.outcome,
           http_status: attempt.http_status,
           duration_ms: attempt.duration_ms,
-          error_category: attempt.error_category,
+          error_category: attempt.error_category == "invalid_response" ? "connection_failed" : attempt.error_category,
           started_at: attempt.started_at.iso8601,
           completed_at: attempt.completed_at&.iso8601
         }

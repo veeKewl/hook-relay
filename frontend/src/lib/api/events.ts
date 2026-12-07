@@ -1,3 +1,10 @@
+import {
+  eventDetailSchema,
+  eventItemSchema,
+  eventListSchema,
+  publishPayloadSchema,
+} from '@/features/events/schemas'
+import type { z } from 'zod'
 import { apiRequest } from '@/lib/api/http-client'
 import type { Event, ItemResponse, ListResponse } from '@/lib/api/types'
 
@@ -16,24 +23,28 @@ export function listEvents(params: ListEventsParams = {}): Promise<ListResponse<
   if (params.limit) query.set('limit', String(params.limit))
 
   const qs = query.toString()
-  return apiRequest<ListResponse<Event>>(`/events${qs ? `?${qs}` : ''}`)
+  return apiRequest<unknown>(`/events${qs ? `?${qs}` : ''}`).then(eventListSchema.parse)
 }
 
-export function getEvent(id: string): Promise<ItemResponse<Event>> {
-  return apiRequest<ItemResponse<Event>>(`/events/${id}`)
+export function getEvent(id: string): Promise<z.infer<typeof eventDetailSchema>> {
+  return apiRequest<unknown>(`/events/${encodeURIComponent(id)}`).then(
+    eventDetailSchema.parse,
+  )
 }
 
-export interface PublishEventPayload {
-  type: string
-  data: Record<string, unknown>
-}
+export type PublishEventPayload = z.infer<typeof publishPayloadSchema>
 
 export function publishTestEvent(
   applicationId: string,
   payload: PublishEventPayload,
 ): Promise<ItemResponse<Event>> {
-  return apiRequest<ItemResponse<Event>>(`/applications/${applicationId}/events`, {
-    method: 'POST',
-    body: payload,
-  })
+  const { type, dataJson } = publishPayloadSchema.parse(payload)
+  return apiRequest<unknown>(
+    `/applications/${encodeURIComponent(applicationId)}/events`,
+    {
+      method: 'POST',
+      // Serialize the event type but preserve the already-validated JSON object text.
+      jsonBody: '{"type":' + JSON.stringify(type) + ',"data":' + dataJson + '}',
+    },
+  ).then(eventItemSchema.parse)
 }

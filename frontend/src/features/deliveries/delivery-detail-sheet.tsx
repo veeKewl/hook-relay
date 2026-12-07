@@ -18,13 +18,26 @@ export function DeliveryDetailSheet({
   deliveryId: string | null
   onOpenChange: (open: boolean) => void
 }) {
-  const { data } = useDelivery(deliveryId ?? undefined)
+  const { data, isLoading, isError, refetch } = useDelivery(deliveryId ?? undefined)
   const delivery = data?.data
   const applicationsMap = useApplicationsMap()
 
   return (
     <Sheet open={deliveryId !== null} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        {!delivery && (
+          <SheetHeader>
+            <SheetTitle>Delivery details</SheetTitle>
+            <SheetDescription>
+              {isLoading ? 'Loading delivery…' : 'Delivery history'}
+            </SheetDescription>
+            {isError && (
+              <button className="text-sm underline" onClick={() => void refetch()}>
+                Could not load delivery. Retry
+              </button>
+            )}
+          </SheetHeader>
+        )}
         {delivery && (
           <>
             <SheetHeader>
@@ -33,7 +46,7 @@ export function DeliveryDetailSheet({
               </SheetTitle>
               <SheetDescription>
                 {applicationsMap.get(delivery.application_id) ?? 'Unknown application'} →{' '}
-                {truncateMiddle(delivery.destination_url, 36)}
+                {truncateMiddle(delivery.destination_origin ?? 'Unavailable', 36)}
               </SheetDescription>
             </SheetHeader>
             <div className="flex-1 space-y-4 px-4">

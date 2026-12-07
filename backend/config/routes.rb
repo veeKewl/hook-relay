@@ -1,5 +1,9 @@
 Rails.application.routes.draw do
   namespace :api do
+    namespace :v2 do
+      resources :deliveries, only: %i[index show]
+    end
+
     namespace :v1 do
       get "health", to: "health#show"
       get "event_types", to: "event_types#index"

@@ -23,6 +23,18 @@ RSpec.describe "Api::V1::Events (workspace-scoped read)", type: :request do
   end
 
   describe "GET /api/v1/events/:id" do
+    it "includes exact JSON text for the dashboard without changing the payload field" do
+      payload = '{"nearby":[0.123456789012345678901,0.123456789012345678902],"large":9007199254740993}'
+      event = create(:event, application: application, payload: JSON.parse(payload, decimal_class: JSON::Fragment))
+
+      get "/api/v1/events/#{event.id}", headers: headers
+
+      expect(response).to have_http_status(:ok)
+      body = response.parsed_body.fetch("data")
+      expect(body.fetch("payload")).to be_a(Hash)
+      expect(body.fetch("payload_json")).to include("0.123456789012345678901", "0.123456789012345678902", "9007199254740993")
+    end
+
     it "embeds a deliveries summary, explicitly empty when there are none" do
       event = create(:event, application: application)
 

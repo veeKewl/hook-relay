@@ -8,9 +8,9 @@ RSpec.describe DeliveryAttempt, type: :model do
     Delivery.create!(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
   end
 
-  it "makes every attempt a delivery received independently retrievable, not only the most recent" do
+  it "makes every attempt independently retrievable, not only the most recent" do
     Delivery.claim(delivery.id)
-    delivery.update_columns(status: "processing", last_attempt_started_at: 1.hour.ago)
+    delivery.update_columns(status: "processing", last_attempt_started_at: 40.seconds.ago)
     Delivery.claim(delivery.id) # recovery -> attempt 2
 
     expect(delivery.reload.attempts.count).to eq(2)
@@ -23,5 +23,11 @@ RSpec.describe DeliveryAttempt, type: :model do
     duplicate = DeliveryAttempt.new(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: Time.current)
 
     expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
+  end
+
+  it "preserves nullable timing on attempts without observed transport activity" do
+    attempt = delivery.attempts.create!(attempt_number: 1, destination_url: delivery.destination_url, started_at: Time.current)
+    expect(attempt.attributes.values_at("send_authorized_at", "transport_closed_at", "request_started_at"))
+      .to eq([ nil, nil, nil ])
   end
 end

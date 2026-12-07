@@ -42,8 +42,9 @@ const VERIFY = `require "openssl"
 
 # Canonical signed string: "<timestamp>.<raw request body bytes>" — the
 # same shape Stripe and GitHub use. Signature scheme version: v1.
-def verify_hookrelay_signature(secret:, timestamp:, raw_body:, signature:, tolerance_seconds: 300)
-  return false if signature.nil? || timestamp.nil?
+def verify_hookrelay_signature(secret:, timestamp:, raw_body:, signature:, version:, tolerance_seconds: 300)
+  return false unless version == "v1" && timestamp&.match?(/^[0-9]{1,20}$/)
+  return false unless signature&.match?(/^[0-9a-f]{64}$/)
   return false if (Time.now.to_i - timestamp.to_i).abs > tolerance_seconds
 
   canonical = "#{timestamp}.#{raw_body}"
@@ -57,6 +58,7 @@ verify_hookrelay_signature(
   timestamp: request.headers["X-HookRelay-Timestamp"],
   raw_body: request.raw_body,
   signature: request.headers["X-HookRelay-Signature"],
+  version: request.headers["X-HookRelay-Signature-Version"],
 )`
 
 export function DocumentationPage() {
@@ -98,8 +100,8 @@ export function DocumentationPage() {
         <p className="text-sm text-muted-foreground">
           Every delivery is signed with HMAC-SHA256 (scheme version <code>v1</code>) so
           your endpoint can confirm it came from HookRelay. Reject any request whose{' '}
-          <code>X-HookRelay-Timestamp</code> is more than 5 minutes old, even if the
-          signature is otherwise valid.
+          <code>X-HookRelay-Timestamp</code> differs from the receiver clock by more than
+          5 minutes, even if the signature is otherwise valid.
         </p>
         <CodeBlock code={VERIFY} language="ruby" />
       </section>
@@ -107,15 +109,11 @@ export function DocumentationPage() {
       <section className="space-y-3 px-6 sm:px-8">
         <h2 className="text-lg font-semibold text-foreground">Delivery guarantees</h2>
         <p className="max-w-prose text-sm text-muted-foreground">
-          HookRelay delivers <strong>at-least-once</strong>, never exactly-once — your
-          endpoint may occasionally receive the same event more than once, and should
-          deduplicate using the <code>X-HookRelay-Delivery-Id</code> header sent on every
-          attempt. This sits alongside three other, separate concerns: publishing the
-          same event twice is prevented by an optional <code>Idempotency-Key</code>{' '}
-          request header; HookRelay never creates two delivery records for the same
-          event/endpoint pair; and its own background workers never double-send a
-          delivery under normal operation. Only the first (receiver-side) concern is
-          yours to handle.
+          Delivery runs asynchronously with at-least-once execution. Deduplicate verified
+          requests using the stable <code>X-HookRelay-Delivery-Id</code> header or the
+          signed event ID scoped to your endpoint. An interrupted attempt may leave its
+          outcome unknown even if your endpoint processed the request. The publish API
+          accepts an optional <code>Idempotency-Key</code> to deduplicate submissions.
         </p>
       </section>
 
@@ -124,13 +122,15 @@ export function DocumentationPage() {
         <div className="overflow-hidden rounded-lg border border-border">
           <table className="w-full text-sm">
             <tbody className="divide-y divide-border">
-              {EVENT_TYPES.map((type) => (
+              {[...EVENT_TYPES, 'task.completed' as const].map((type) => (
                 <tr key={type}>
                   <td className="px-4 py-2.5 font-mono text-xs text-foreground">
                     {type}
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground">
-                    {EVENT_DESCRIPTIONS[type]}
+                    {type === 'task.completed'
+                      ? 'Fired when a task completes.'
+                      : EVENT_DESCRIPTIONS[type]}
                   </td>
                 </tr>
               ))}

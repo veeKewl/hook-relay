@@ -5,7 +5,7 @@ WORKDIR /app
 COPY Gemfile Gemfile.lock ./
 RUN bundle install
 
-COPY receiver.rb ./
+COPY receiver.rb signature_verification.rb ./
 
 EXPOSE 4567
 

@@ -67,7 +67,10 @@ export function EventsTable({
           />
         }
       />
-      <EventDetailSheet eventId={selectedId} onOpenChange={(open) => !open && setSelectedId(null)} />
+      <EventDetailSheet
+        eventId={selectedId}
+        onOpenChange={(open) => !open && setSelectedId(null)}
+      />
     </>
   )
 }

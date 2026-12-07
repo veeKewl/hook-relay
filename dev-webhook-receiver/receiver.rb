@@ -12,7 +12,7 @@
 # referenced by a production image.
 
 require "webrick"
-require "openssl"
+require_relative "signature_verification"
 require "json"
 
 STATE = {
@@ -22,19 +22,10 @@ STATE = {
 }
 MUTEX = Mutex.new
 
-TOLERANCE_SECONDS = 300
-
-# Identical canonical-string logic to contracts/webhook-delivery-contract.md's
-# reference implementation and the Documentation page's example.
-def verify_hookrelay_signature(secret:, timestamp:, raw_body:, signature:, tolerance_seconds: TOLERANCE_SECONDS)
-  return false if secret.nil? || signature.nil? || timestamp.nil?
-  return false if (Time.now.to_i - timestamp.to_i).abs > tolerance_seconds
-
-  canonical = "#{timestamp}.#{raw_body}"
-  expected = OpenSSL::HMAC.hexdigest("SHA256", secret, canonical)
-
-  OpenSSL.secure_compare(expected, signature)
-end
+CAPTURE_HEADERS = %w[
+  content-type x-hookrelay-event-id x-hookrelay-delivery-id x-hookrelay-attempt
+  x-hookrelay-event-type x-hookrelay-timestamp x-hookrelay-signature-version
+].freeze
 
 server = WEBrick::HTTPServer.new(Port: 4567, Logger: WEBrick::Log.new($stdout), AccessLog: [])
 
@@ -45,19 +36,20 @@ server.mount_proc "/" do |req, res|
     signature = req.header["x-hookrelay-signature"]&.first
 
     signature_valid = MUTEX.synchronize do
-      verify_hookrelay_signature(secret: STATE[:secret], timestamp: timestamp, raw_body: body, signature: signature)
+      SignatureVerification.valid?(secret: STATE[:secret], timestamp: timestamp, raw_body: body,
+        signature: signature, version: req.header["x-hookrelay-signature-version"]&.first)
     end
 
     MUTEX.synchronize do
       STATE[:last_request] = {
-        headers: req.header.transform_values(&:first),
+        headers: req.header.slice(*CAPTURE_HEADERS).transform_values(&:first),
         body: body,
         signature_valid: signature_valid
       }
     end
 
     status = MUTEX.synchronize { STATE[:next_status] }
-    res.status = status
+    res.status = signature_valid ? status : 401
     res.body = "ok"
   else
     res.status = 404

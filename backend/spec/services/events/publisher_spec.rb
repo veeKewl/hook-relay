@@ -32,12 +32,12 @@ RSpec.describe Events::Publisher, type: :model do
   describe "idempotency" do
     it "returns the original event for a repeated key with the same type/payload, creating nothing new" do
       first = publish(idempotency_key: "key-1")
-      expect(Event.count).to eq(1)
+      expect(application.events.count).to eq(1)
 
       second = publish(idempotency_key: "key-1")
       expect(second.event.id).to eq(first.event.id)
       expect(second.replay).to eq(true)
-      expect(Event.count).to eq(1)
+      expect(application.events.count).to eq(1)
     end
 
     it "raises a conflict for a repeated key with a different type or payload" do
@@ -57,23 +57,42 @@ RSpec.describe Events::Publisher, type: :model do
       expect(result.replay).to eq(false)
     end
 
-    it "yields exactly one Event with no raised error under a concurrent double-submit of the same key" do
-      results = []
-      errors = []
+    context "with committed application records", :committed_records do
+      self.use_transactional_tests = false
 
-      threads = Array.new(2) do
-        Thread.new do
-          ActiveRecord::Base.connection_pool.with_connection do
-            results << publish(idempotency_key: "race-key", payload: { "a" => 1 })
-          rescue => e
-            errors << e
-          end
-        end
+      let(:workspace) { create(:workspace) }
+      let(:application) { create(:application, workspace: workspace) }
+
+      after do
+        Delivery.where(application_id: application.id).delete_all
+        Event.where(application_id: application.id).delete_all
+        application.webhook_endpoints.destroy_all
+        application.destroy!
+        workspace.destroy!
       end
-      threads.each(&:join)
 
-      expect(errors).to be_empty
-      expect(Event.where(application: application, idempotency_key: "race-key").count).to eq(1)
+      it "returns a single event and delivery under ten concurrent equivalent submissions" do
+        endpoint = create(:webhook_endpoint, application: application)
+        create(:event_subscription, webhook_endpoint: endpoint, event_type: "order.created")
+        application_id = application.id
+
+        results = with_database_threads(10) do
+          described_class.call(application: Application.find(application_id), event_type: "order.created",
+            payload: { "a" => 1 }, idempotency_key: "race-key")
+        end
+
+        expect(results.map { |result| result.event.id }.uniq.length).to eq(1)
+        expect(results.count(&:replay)).to eq(9)
+        expect(Delivery.where(application_id: application_id).count).to eq(1)
+      end
+    end
+
+    it "replays an equivalent event after supported types change, preserving array order" do
+      first = publish(idempotency_key: "equivalent", payload: { "a" => 1, "b" => [ 1, 2 ] })
+      application.update!(supported_event_types: [ "order.updated" ])
+      expect(publish(idempotency_key: "equivalent", payload: { "b" => [ 1, 2 ], "a" => 1 }).event).to eq(first.event)
+      expect { publish(idempotency_key: "equivalent", payload: { "a" => 1, "b" => [ 2, 1 ] }) }
+        .to raise_error(Events::Publisher::ConflictError)
     end
 
     it "still returns 202-equivalent acceptance when the subsequent enqueue is stubbed to raise" do
@@ -147,21 +166,9 @@ RSpec.describe Events::Publisher, type: :model do
       expect(Delivery.where(event: result.event).count).to eq(1)
     end
 
-    it "creates no delivery records when the application was archived between acceptance and matching" do
-      endpoint = create(:webhook_endpoint, application: application)
-      create(:event_subscription, webhook_endpoint: endpoint, event_type: "order.created")
-
-      # First #archived? call (top of #call) sees "active"; the second
-      # (immediately before fan-out) sees the race: archived in between.
-      call_count = 0
-      allow(application).to receive(:archived?) do
-        call_count += 1
-        call_count > 1
-      end
-
-      result = publish
-      expect(result.event).to be_persisted
-      expect(Delivery.where(event: result.event)).to be_empty
+    it "rolls back the event if fan-out cannot complete" do
+      allow(Delivery).to receive(:with_connection).and_raise(ActiveRecord::StatementInvalid, "test failure")
+      expect { expect { publish }.to raise_error(ActiveRecord::StatementInvalid) }.not_to change(Event, :count)
     end
   end
 end

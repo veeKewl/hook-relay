@@ -1,7 +1,4 @@
 module Deliveries
-  # Orchestrates one DeliveryJob run: claim -> (secret check) -> sign ->
-  # SafeRequestClient -> record outcome -> structured log (spec FR-022,
-  # FR-026, FR-030, FR-056; research.md §2, §7).
   class Dispatcher
     def initialize(delivery_id)
       @delivery_id = delivery_id
@@ -9,21 +6,20 @@ module Deliveries
 
     def call
       attempt_id = Delivery.claim(@delivery_id)
-      return if attempt_id.nil?
+      return unless attempt_id
 
-      delivery = Delivery.find(@delivery_id)
-      endpoint = delivery.webhook_endpoint
-
-      if endpoint.needs_secret_rotation?
+      delivery, endpoint_secret, event = Delivery.with_connection(prevent_permanent_checkout: true) do
+        row = Delivery.find(@delivery_id)
+        [ row, row.webhook_endpoint.usable_signing_secret, row.event ]
+      end
+      secret = endpoint_secret
+      unless secret
         complete(delivery, attempt_id, outcome: "failed", error_category: "secret_needs_rotation")
         return
       end
 
-      event = delivery.event
       timestamp = Time.current.to_i
-      body = { type: event.event_type, data: event.payload }.to_json
-      signature = Signer.sign(secret: endpoint.usable_signing_secret, timestamp: timestamp, raw_body: body)
-
+      body = { event_id: event.id, type: event.event_type, data: event.payload }.to_json
       headers = {
         "Content-Type" => "application/json",
         "X-HookRelay-Event-Id" => event.id,
@@ -32,45 +28,59 @@ module Deliveries
         "X-HookRelay-Event-Type" => event.event_type,
         "X-HookRelay-Timestamp" => timestamp.to_s,
         "X-HookRelay-Signature-Version" => Signer::VERSION,
-        "X-HookRelay-Signature" => signature
+        "X-HookRelay-Signature" => Signer.sign(secret: secret, timestamp: timestamp, raw_body: body)
       }
 
-      result = SafeRequestClient.call(url: delivery.destination_url, headers: headers, body: body)
+      return unless Delivery.authorize_send(delivery.id, attempt_id)
+      return unless Delivery.send_allowed?(delivery.id, attempt_id)
 
-      complete(
-        delivery, attempt_id,
-        outcome: result.outcome, http_status: result.http_status, duration_ms: result.duration_ms,
-        error_category: result.error_category, response_excerpt: result.response_excerpt
-      )
+      result = perform_transport(delivery, attempt_id, headers, body)
+
+      attributes = result.to_h
+      begin
+        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current)
+      rescue ActiveRecord::ActiveRecordError
+        # The transport has returned and closed. Preserve what we know so a
+        # database interruption cannot turn a known HTTP result into a retry.
+        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current)
+      end
+    end
+
+    def self.log(delivery, outcome:, error_category:)
+      Rails.logger.info({
+        component: "Deliveries::Dispatcher",
+        application_id: delivery.application_id,
+        webhook_endpoint_id: delivery.webhook_endpoint_id,
+        event_id: delivery.event_id,
+        delivery_id: delivery.id,
+        attempt_number: delivery.attempts_count,
+        outcome: outcome,
+        error_category: error_category
+      }.to_json)
     end
 
     private
 
-    def complete(delivery, attempt_id, outcome:, http_status: nil, duration_ms: nil, error_category: nil, response_excerpt: nil)
-      Delivery.complete_attempt(
-        delivery_id: delivery.id, attempt_id: attempt_id, outcome: outcome,
-        http_status: http_status, duration_ms: duration_ms,
-        error_category: error_category, response_excerpt: response_excerpt
-      )
-      log(delivery, outcome: outcome, error_category: error_category)
+    def perform_transport(delivery, attempt_id, headers, body)
+      transport_closed = false
+      request_started_at = nil
+      SafeRequestClient.call(url: delivery.destination_url, headers: headers, body: body,
+        before_send: -> { Delivery.send_allowed?(delivery.id, attempt_id) },
+        on_close: lambda { |started_at|
+          request_started_at = started_at
+          transport_closed = true
+        })
+    rescue StandardError
+      if transport_closed
+        Delivery.record_transport_closure(delivery.id, attempt_id, request_started_at: request_started_at)
+      end
+      raise
     end
 
-    # Structured, machine-parseable context (spec FR-056, Constitution
-    # Principle VIII) — an explicit field allow-list, never a raw model
-    # `inspect`, so a secret field can never leak into this log line.
-    def log(delivery, outcome:, error_category:)
-      Rails.logger.info(
-        {
-          component: "Deliveries::Dispatcher",
-          application_id: delivery.application_id,
-          webhook_endpoint_id: delivery.webhook_endpoint_id,
-          event_id: delivery.event_id,
-          delivery_id: delivery.id,
-          attempt_number: delivery.attempts_count,
-          outcome: outcome,
-          error_category: error_category
-        }.to_json
-      )
+    def complete(delivery, attempt_id, outcome:, error_category: nil, **attributes)
+      persisted = Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt_id,
+        outcome: outcome, error_category: error_category, **attributes)
+      self.class.log(delivery, outcome: outcome, error_category: error_category) if persisted
     end
   end
 end

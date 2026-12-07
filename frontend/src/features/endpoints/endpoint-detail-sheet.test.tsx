@@ -15,6 +15,7 @@ const ENDPOINT = {
   description: null,
   status: 'active' as const,
   signing_secret_prefix: 'whsec_abcd1234',
+  needs_secret_rotation: false,
   secret_rotated_at: '2026-01-01T00:00:00Z',
   subscribed_event_types: [],
   created_at: '2026-01-01T00:00:00Z',

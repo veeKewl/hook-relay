@@ -1,6 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Deliveries::Dispatcher do
+  before { stub_http_peer }
   let(:application) { create(:application) }
   let(:endpoint) { create(:webhook_endpoint, application: application, destination_url: "https://safe.example.com/hook") }
   let(:event) { create(:event, application: application) }
@@ -35,7 +36,10 @@ RSpec.describe Deliveries::Dispatcher do
       req.headers["X-Hookrelay-Event-Id"] == event.id &&
         req.headers["X-Hookrelay-Delivery-Id"] == delivery.id &&
         req.headers["X-Hookrelay-Signature-Version"] == "v1" &&
-        req.headers["X-Hookrelay-Signature"].present?
+        JSON.parse(req.body).fetch("event_id") == event.id &&
+        req.headers["X-Hookrelay-Signature"] == Deliveries::Signer.sign(
+          secret: endpoint.usable_signing_secret, timestamp: req.headers.fetch("X-Hookrelay-Timestamp"), raw_body: req.body
+        )
     }).to have_been_made
   end
 
@@ -44,5 +48,18 @@ RSpec.describe Deliveries::Dispatcher do
     described_class.new(delivery.id).call # first run claims and completes it
 
     expect { described_class.new(delivery.id).call }.not_to(change { delivery.reload.updated_at })
+  end
+  it "signs and sends a persisted decimal without rewriting it as a float or a string" do
+    amount = "123.123456789012345678901"
+    event.update!(payload: JSON.parse(%({"amount":#{amount}}), decimal_class: JSON::Fragment))
+    stub_request(:post, "https://safe.example.com/hook").with do |request|
+      signature = Deliveries::Signer.sign(secret: endpoint.usable_signing_secret,
+        timestamp: request.headers.fetch("X-Hookrelay-Timestamp"), raw_body: request.body)
+      request.body.include?(%("amount":#{amount})) && request.headers.fetch("X-Hookrelay-Signature") == signature
+    end.to_return(status: 200)
+
+    described_class.new(delivery.id).call
+
+    expect(delivery.reload.status).to eq("delivered")
   end
 end

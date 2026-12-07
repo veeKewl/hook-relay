@@ -50,3 +50,8 @@ curl http://localhost:4567/_control/last
 `GET /_control/last` returns the most recently captured request — headers,
 body, and whether its `X-HookRelay-Signature` verified — as JSON. All state
 is in-memory only; it resets when the container restarts.
+
+Published port 4567 listens on the host loopback interface. Use an exact
+development allowlist entry such as dev-webhook-receiver:4567. Captures omit
+unneeded headers and record whether the timestamped v1 signature was verified.
+An invalid signature receives HTTP 401.

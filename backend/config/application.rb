@@ -1,6 +1,7 @@
 require_relative "boot"
 
 require "rails"
+require_relative "../app/middleware/event_publish_body"
 # Pick the frameworks you want:
 require "active_model/railtie"
 require "active_job/railtie"
@@ -40,6 +41,7 @@ module Backend
     # Middleware like session, flash, cookies can be added back manually.
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
+    config.middleware.insert_before 0, EventPublishBody
 
     # Store all timestamps in UTC regardless of the server's local time zone.
     config.time_zone = "UTC"

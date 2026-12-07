@@ -4,149 +4,133 @@ require "openssl"
 require "timeout"
 
 module Deliveries
-  # Shared SSRF-safe, TOCTOU-safe outbound HTTP client (spec FR-022–FR-025,
-  # FR-044–FR-047; research.md §7–§8 of specs/003-event-ingestion-delivery).
-  # Uses Net::HTTP directly rather than Faraday: pinning a connection to a
-  # pre-resolved IP while independently controlling the Host header and TLS
-  # SNI name is only exposed by Net::HTTP#ipaddr=, confirmed (via
-  # Net::HTTP#connect's @address/conn_address split) to keep SNI and
-  # certificate verification on the hostname, not the pinned IP.
   class SafeRequestClient
     CONNECT_TIMEOUT = 5
     TOTAL_TIMEOUT = 10
     DNS_TIMEOUT = 2
-    MAX_RESPONSE_BYTES = 4 * 1024
+    MAX_RESPONSE_BYTES = 4096
+    Result = Struct.new(:outcome, :http_status, :duration_ms, :error_category, :response_excerpt,
+      :request_started_at, keyword_init: true)
 
-    Result = Struct.new(:outcome, :http_status, :duration_ms, :error_category, :response_excerpt, keyword_init: true)
-
-    def self.call(url:, headers:, body:, resolver: nil)
-      new(url: url, headers: headers, body: body, resolver: resolver).call
+    def self.call(url:, headers:, body:, resolver: nil, before_send: nil, on_close: nil)
+      new(url: url, headers: headers, body: body, resolver: resolver, before_send: before_send, on_close: on_close).call
     end
 
-    # `resolver` is injectable (a #getaddresses(host)-compatible object)
-    # specifically so specs can stub DNS resolution without touching the
-    # network — production code always uses the real Resolv-based default.
-    def initialize(url:, headers:, body:, resolver: nil)
-      @uri = URI.parse(url)
+    def initialize(url:, headers:, body:, resolver:, before_send:, on_close:)
+      @url = url
       @headers = headers
       @body = body
-      @resolver = resolver || Resolv.new([ Resolv::Hosts.new, Resolv::DNS.new.tap { |d| d.timeouts = DNS_TIMEOUT } ])
+      @resolver = resolver
+      @before_send = before_send
+      @on_close = on_close
     end
 
     def call
-      start_time = monotonic_now
-      deadline = start_time + TOTAL_TIMEOUT
+      @started = monotonic_now
+      @deadline = @started + TOTAL_TIMEOUT
+      Timeout.timeout(TOTAL_TIMEOUT) do
+        uri = DestinationSafety.parse(@url)
+        return failed("unsafe_destination") unless DestinationSafety.allowed_url?(uri)
 
-      return unsafe_result unless scheme_allowed?
+        ip = resolve_address(uri)
+        return failed("unsafe_destination") unless ip
 
-      resolved_ip = resolve_safe_address
-      return unsafe_result unless resolved_ip
-
-      perform_request(resolved_ip, deadline, start_time)
+        send_request(uri, ip)
+      end
+    rescue Timeout::Error, Net::WriteTimeout
+      failed("timeout")
+    rescue URI::Error, ArgumentError
+      failed("unsafe_destination")
+    rescue OpenSSL::SSL::SSLError
+      failed("tls_error")
+    rescue Resolv::ResolvError, SocketError
+      failed("dns_failure")
+    rescue Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, EOFError
+      failed("invalid_response")
+    rescue IOError, SystemCallError
+      failed("connection_failed")
     end
 
     private
 
-    def monotonic_now
-      Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    end
-
-    def scheme_allowed?
-      return true if @uri.scheme == "https"
-
-      @uri.scheme == "http" && DestinationSafety.dev_allowed_host?(@uri.host, @uri.port)
-    end
-
-    # Resolves once; TOCTOU-safe because #perform_request connects to this
-    # exact address (Net::HTTP#ipaddr=), never re-resolving.
-    def resolve_safe_address
-      host = @uri.host
-      dev_allowed = DestinationSafety.dev_allowed_host?(host, @uri.port)
-      addresses = resolve_all(host)
-      return nil if addresses.empty?
-
-      return addresses.first if dev_allowed
-
-      addresses.find do |addr|
-        ip = DestinationSafety.literal_ip(addr)
-        ip && !DestinationSafety.unsafe_ip?(ip)
-      end
-    end
-
-    def resolve_all(host)
+    def resolve_address(uri)
+      host = uri.hostname
       literal = DestinationSafety.literal_ip(host)
-      return [ literal.to_s ] if literal
-
-      @resolver.getaddresses(host)
-    rescue StandardError
-      []
+      resolver = @resolver || Resolv.new([ Resolv::Hosts.new, Resolv::DNS.new.tap { |dns| dns.timeouts = DNS_TIMEOUT } ])
+      addresses = literal ? [ literal.to_s ] : resolver.getaddresses(host)
+      development = DestinationSafety.dev_allowed_host?(host, uri.port)
+      addresses.filter_map { |address| DestinationSafety.literal_ip(address) }
+        .find { |address| DestinationSafety.allowed_ip?(address, development: development) }
     end
 
-    def perform_request(resolved_ip, deadline, start_time)
-      http = Net::HTTP.new(@uri.host, @uri.port)
-      http.ipaddr = resolved_ip
-      http.use_ssl = (@uri.scheme == "https")
-      http.open_timeout = [ CONNECT_TIMEOUT, remaining(deadline) ].min
-      http.read_timeout = remaining(deadline)
-      http.write_timeout = remaining(deadline) if http.respond_to?(:write_timeout=)
-
-      request = Net::HTTP::Post.new(@uri.request_uri.presence || "/", @headers)
+    def send_request(uri, ip)
+      http = Net::HTTP.new(uri.hostname, uri.port, nil)
+      http.ipaddr = ip.to_s
+      http.use_ssl = uri.scheme == "https"
+      http.verify_mode = OpenSSL::SSL::VERIFY_PEER if http.use_ssl?
+      http.verify_hostname = true if http.use_ssl?
+      http.max_retries = 0
+      http.open_timeout = [ CONNECT_TIMEOUT, remaining ].min
+      http.read_timeout = http.write_timeout = remaining
+      request = Net::HTTP::Post.new(uri.request_uri, @headers)
       request.body = @body
+      excerpt = +"".b
 
-      captured_body = +""
-      response = nil
+      catch(:response_complete) do
+        Timeout.timeout(http.open_timeout) { http.start }
+        peer = DestinationSafety.literal_ip(http.ipaddr)
+        return failed("unsafe_destination") unless peer && DestinationSafety.normalize(peer) == DestinationSafety.normalize(ip)
 
-      http.start do |conn|
-        conn.request(request) do |resp|
-          response = resp
-          resp.read_body do |chunk|
-            captured_body << chunk if captured_body.bytesize < MAX_RESPONSE_BYTES
-            raise Timeout::Error, "total request deadline exceeded" if monotonic_now > deadline
+        http.read_timeout = http.write_timeout = remaining
+        return failed("interrupted") if @before_send && !@before_send.call
+
+        @request_started_at = Time.current
+        http.request(request) do |response|
+          raise Net::HTTPBadResponse unless response.code.match?(/\A[2-5]\d\d\z/)
+
+          @http_status = response.code.to_i
+          throw :response_complete unless DeliveryHistory.legacy_enabled?
+
+          response.read_body do |chunk|
+            excerpt << chunk.b.byteslice(0, MAX_RESPONSE_BYTES - excerpt.bytesize)
+            throw :response_complete if excerpt.bytesize >= MAX_RESPONSE_BYTES
           end
         end
       end
 
-      build_result(response, captured_body, start_time)
-    rescue Net::OpenTimeout, Timeout::Error, Net::ReadTimeout
-      failed_result("timeout", start_time)
-    rescue OpenSSL::SSL::SSLError
-      failed_result("tls_error", start_time)
-    rescue SocketError, Resolv::ResolvError
-      failed_result("dns_failure", start_time)
-    rescue StandardError
-      failed_result("connection_failed", start_time)
-    end
-
-    def remaining(deadline)
-      [ deadline - monotonic_now, 0.1 ].max
-    end
-
-    def build_result(response, captured_body, start_time)
-      duration_ms = elapsed_ms(start_time)
-      status = response.code.to_i
-      excerpt = captured_body.byteslice(0, MAX_RESPONSE_BYTES)
-
-      if status.between?(200, 299)
-        Result.new(outcome: "delivered", http_status: status, duration_ms: duration_ms, response_excerpt: excerpt)
-      elsif status.between?(300, 399)
-        Result.new(outcome: "failed", http_status: status, duration_ms: duration_ms,
-                   error_category: "redirect_not_followed", response_excerpt: excerpt)
+      if @http_status.between?(200, 299)
+        result(outcome: "delivered", response_excerpt: legacy_excerpt(excerpt))
       else
-        Result.new(outcome: "failed", http_status: status, duration_ms: duration_ms,
-                   error_category: "http_error", response_excerpt: excerpt)
+        category = @http_status.between?(300, 399) ? "redirect_not_followed" : "http_error"
+        result(outcome: "failed", error_category: category, response_excerpt: legacy_excerpt(excerpt))
       end
+    ensure
+      http.finish if http&.started?
+      @on_close&.call(@request_started_at)
     end
 
-    def failed_result(category, start_time)
-      Result.new(outcome: "failed", error_category: category, duration_ms: elapsed_ms(start_time))
+    def legacy_excerpt(excerpt)
+      excerpt.force_encoding(Encoding::UTF_8).scrub if DeliveryHistory.legacy_enabled?
     end
 
-    def unsafe_result
-      Result.new(outcome: "failed", error_category: "unsafe_destination")
+    def remaining
+      time = @deadline - monotonic_now
+      raise Timeout::Error if time <= 0
+
+      time
     end
 
-    def elapsed_ms(start_time)
-      ((monotonic_now - start_time) * 1000).round
+    def result(**attributes)
+      Result.new(**attributes, http_status: @http_status, request_started_at: @request_started_at,
+        duration_ms: ((monotonic_now - @started) * 1000).round)
+    end
+
+    def failed(category)
+      result(outcome: "failed", error_category: category)
+    end
+
+    def monotonic_now
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
   end
 end

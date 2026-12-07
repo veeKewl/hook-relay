@@ -39,6 +39,7 @@ services:
       - "3001:3001"
     volumes:
       - ./backend:/rails
+      - ./dev-webhook-receiver/signature_verification.rb:/dev-webhook-receiver/signature_verification.rb:ro
       - backend_bundle:/usr/local/bundle
     depends_on:
       postgres:
@@ -58,7 +59,7 @@ services:
       dockerfile: Dockerfile.dev
     # Explicit concurrency, decoupled from RAILS_MAX_THREADS: Sidekiq
     # otherwise defaults its own concurrency from that same env var, which
-    # database.yml also reads for pool size — leaving the sweeper thread
+    # database.yml also reads for pool size — leaving both sweeper threads
     # (specs/003-event-ingestion-delivery research.md §3) with no spare
     # connection under full worker load.
     command: ["bundle", "exec", "sidekiq", "-c", "5"]
@@ -66,7 +67,7 @@ services:
     environment:
       DATABASE_HOST: postgres
       REDIS_URL: redis://redis:6379/0
-      RAILS_MAX_THREADS: "6"
+      RAILS_MAX_THREADS: "7"
     volumes:
       - ./backend:/rails
       - backend_bundle:/usr/local/bundle
@@ -85,7 +86,7 @@ services:
     build:
       context: ./dev-webhook-receiver
     ports:
-      - "4567:4567"
+      - "127.0.0.1:4567:4567"
 
   frontend:
     build:

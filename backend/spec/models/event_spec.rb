@@ -41,4 +41,9 @@ RSpec.describe Event, type: :model do
       create(:event, application: other_application, idempotency_key: "shared-key")
     }.not_to raise_error
   end
+
+  it "rejects a non-object payload even when model validations are skipped" do
+    event = build(:event, application: application, payload: [])
+    expect { event.save!(validate: false) }.to raise_error(ActiveRecord::StatementInvalid, /events_payload_object/)
+  end
 end

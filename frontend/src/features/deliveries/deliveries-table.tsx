@@ -37,7 +37,7 @@ export function DeliveriesTable({
       header: 'Destination',
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
-          {truncateMiddle(row.original.destination_url, 32)}
+          {truncateMiddle(row.original.destination_origin ?? 'Unavailable', 32)}
         </span>
       ),
     },

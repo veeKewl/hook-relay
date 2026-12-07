@@ -62,7 +62,7 @@ describe('EventsPage', () => {
     })
   })
 
-  it('shows an error state with a retry option when the events request fails' , async () => {
+  it('shows an error state with a retry option when the events request fails', async () => {
     vi.spyOn(applicationsApi, 'listApplications').mockResolvedValue({
       data: [],
       meta: { next_cursor: null, limit: 25 },

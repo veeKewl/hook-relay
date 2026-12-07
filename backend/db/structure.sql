@@ -91,7 +91,9 @@ CREATE TABLE public.deliveries (
     last_attempt_started_at timestamp(6) without time zone,
     last_enqueued_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT deliveries_valid_attempt_count CHECK (((attempts_count >= 0) AND (attempts_count <= 2))),
+    CONSTRAINT deliveries_valid_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('processing'::character varying)::text, ('delivered'::character varying)::text, ('failed'::character varying)::text])))
 );
 
 
@@ -110,7 +112,10 @@ CREATE TABLE public.delivery_attempts (
     error_category character varying,
     response_excerpt text,
     started_at timestamp(6) without time zone NOT NULL,
-    completed_at timestamp(6) without time zone
+    completed_at timestamp(6) without time zone,
+    send_authorized_at timestamp(6) without time zone,
+    transport_closed_at timestamp(6) without time zone,
+    request_started_at timestamp(6) without time zone
 );
 
 
@@ -136,7 +141,8 @@ CREATE TABLE public.events (
     event_type character varying NOT NULL,
     payload jsonb NOT NULL,
     idempotency_key character varying,
-    created_at timestamp(6) without time zone NOT NULL
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT events_payload_object CHECK ((jsonb_typeof(payload) = 'object'::text))
 );
 
 
@@ -347,6 +353,13 @@ CREATE INDEX index_deliveries_on_webhook_endpoint_id ON public.deliveries USING 
 
 
 --
+-- Name: index_deliveries_pending_dispatch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_pending_dispatch ON public.deliveries USING btree (last_enqueued_at, created_at, id) WHERE ((status)::text = 'pending'::text);
+
+
+--
 -- Name: index_delivery_attempts_on_delivery_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -358,6 +371,13 @@ CREATE INDEX index_delivery_attempts_on_delivery_id ON public.delivery_attempts 
 --
 
 CREATE UNIQUE INDEX index_delivery_attempts_on_delivery_id_and_attempt_number ON public.delivery_attempts USING btree (delivery_id, attempt_number);
+
+
+--
+-- Name: index_delivery_attempts_on_delivery_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_delivery_attempts_on_delivery_id_and_id ON public.delivery_attempts USING btree (delivery_id, id);
 
 
 --
@@ -382,6 +402,13 @@ CREATE INDEX index_events_on_application_id_and_created_at ON public.events USIN
 
 
 --
+-- Name: index_events_on_application_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_events_on_application_id_and_id ON public.events USING btree (application_id, id);
+
+
+--
 -- Name: index_events_on_application_id_and_idempotency_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -396,6 +423,13 @@ CREATE INDEX index_webhook_endpoints_on_application_id ON public.webhook_endpoin
 
 
 --
+-- Name: index_webhook_endpoints_on_application_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_webhook_endpoints_on_application_id_and_id ON public.webhook_endpoints USING btree (application_id, id);
+
+
+--
 -- Name: index_webhook_endpoints_on_application_id_and_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -407,6 +441,30 @@ CREATE INDEX index_webhook_endpoints_on_application_id_and_status ON public.webh
 --
 
 CREATE UNIQUE INDEX index_workspaces_on_api_token ON public.workspaces USING btree (api_token);
+
+
+--
+-- Name: deliveries deliveries_current_attempt_ownership_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT deliveries_current_attempt_ownership_fk FOREIGN KEY (id, current_attempt_id) REFERENCES public.delivery_attempts(delivery_id, id) ON DELETE SET NULL (current_attempt_id);
+
+
+--
+-- Name: deliveries deliveries_endpoint_tenant_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT deliveries_endpoint_tenant_fk FOREIGN KEY (application_id, webhook_endpoint_id) REFERENCES public.webhook_endpoints(application_id, id);
+
+
+--
+-- Name: deliveries deliveries_event_tenant_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT deliveries_event_tenant_fk FOREIGN KEY (application_id, event_id) REFERENCES public.events(application_id, id);
 
 
 --
@@ -488,6 +546,14 @@ ALTER TABLE ONLY public.webhook_endpoints
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208000013'),
+('20261208000012'),
+('20261208000011'),
+('20261208000010'),
+('20261208000009'),
+('20261208000008'),
+('20261208000007'),
+('20261208000006'),
 ('20261208000005'),
 ('20261208000004'),
 ('20261208000003'),

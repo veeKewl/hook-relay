@@ -1,7 +1,7 @@
 FactoryBot.define do
   factory :delivery do
     event
-    webhook_endpoint
+    webhook_endpoint { association(:webhook_endpoint, application: event.application) }
     application { event.application }
     status { "pending" }
     destination_url { webhook_endpoint.destination_url }
