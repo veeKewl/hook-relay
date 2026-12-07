@@ -4,6 +4,9 @@ class Application < ApplicationRecord
 
   belongs_to :workspace
   has_many :webhook_endpoints, dependent: :restrict_with_exception
+  has_many :events, dependent: :restrict_with_exception
+  has_many :deliveries, dependent: :restrict_with_exception
+  has_many :application_api_keys, dependent: :destroy
 
   before_validation :normalize_name
 

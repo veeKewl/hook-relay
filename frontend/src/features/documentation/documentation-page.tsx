@@ -38,11 +38,26 @@ hookrelay.events.publish(
   data: { order_id: "ord_1234", amount: 4999, currency: "usd" }
 )`
 
-const VERIFY = `# Verify the signature HookRelay sends with every delivery
-signature = request.headers["X-HookRelay-Signature"]
-expected = hmac_sha256(endpoint_secret, request.raw_body)
+const VERIFY = `require "openssl"
 
-raise "Invalid signature" unless secure_compare(signature, expected)`
+# Canonical signed string: "<timestamp>.<raw request body bytes>" — the
+# same shape Stripe and GitHub use. Signature scheme version: v1.
+def verify_hookrelay_signature(secret:, timestamp:, raw_body:, signature:, tolerance_seconds: 300)
+  return false if signature.nil? || timestamp.nil?
+  return false if (Time.now.to_i - timestamp.to_i).abs > tolerance_seconds
+
+  canonical = "#{timestamp}.#{raw_body}"
+  expected = OpenSSL::HMAC.hexdigest("SHA256", secret, canonical)
+
+  OpenSSL.secure_compare(expected, signature)
+end
+
+verify_hookrelay_signature(
+  secret: endpoint_secret,
+  timestamp: request.headers["X-HookRelay-Timestamp"],
+  raw_body: request.raw_body,
+  signature: request.headers["X-HookRelay-Signature"],
+)`
 
 export function DocumentationPage() {
   return (
@@ -55,9 +70,10 @@ export function DocumentationPage() {
       <section className="space-y-3 px-6 sm:px-8">
         <h2 className="text-lg font-semibold text-foreground">Publish an event</h2>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Publishing an event queues a delivery attempt to every endpoint subscribed to
-          that event type. In this preview, publishing is simulated entirely in your
-          browser — nothing leaves your machine.
+          Publishing an event durably persists it and queues a delivery attempt to every
+          endpoint currently subscribed to that event type. Authenticate with an
+          application-scoped API key — create one from the API Keys page — not your
+          workspace token.
         </p>
         <Tabs defaultValue="curl">
           <TabsList>
@@ -80,9 +96,27 @@ export function DocumentationPage() {
       <section className="space-y-3 px-6 sm:px-8">
         <h2 className="text-lg font-semibold text-foreground">Verifying deliveries</h2>
         <p className="text-sm text-muted-foreground">
-          Every delivery is signed so your endpoint can confirm it came from HookRelay.
+          Every delivery is signed with HMAC-SHA256 (scheme version <code>v1</code>) so
+          your endpoint can confirm it came from HookRelay. Reject any request whose{' '}
+          <code>X-HookRelay-Timestamp</code> is more than 5 minutes old, even if the
+          signature is otherwise valid.
         </p>
         <CodeBlock code={VERIFY} language="ruby" />
+      </section>
+
+      <section className="space-y-3 px-6 sm:px-8">
+        <h2 className="text-lg font-semibold text-foreground">Delivery guarantees</h2>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          HookRelay delivers <strong>at-least-once</strong>, never exactly-once — your
+          endpoint may occasionally receive the same event more than once, and should
+          deduplicate using the <code>X-HookRelay-Delivery-Id</code> header sent on every
+          attempt. This sits alongside three other, separate concerns: publishing the
+          same event twice is prevented by an optional <code>Idempotency-Key</code>{' '}
+          request header; HookRelay never creates two delivery records for the same
+          event/endpoint pair; and its own background workers never double-send a
+          delivery under normal operation. Only the first (receiver-side) concern is
+          yours to handle.
+        </p>
       </section>
 
       <section className="space-y-3 px-6 sm:px-8">

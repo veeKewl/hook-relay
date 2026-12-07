@@ -5,8 +5,24 @@ class WebhookEndpoint < ApplicationRecord
   STATUSES = %w[active disabled archived].freeze
   SECRET_PREFIX = "whsec_"
 
+  # Redacts these from #inspect, to_json/as_json, AND (Rails 7.1+) the SQL
+  # query logger's printed statements — filter_parameters alone (which
+  # already partial-matches "secret") only covers controller-parameter
+  # logging, not raw ActiveRecord SQL log output (confirmed live: an
+  # INSERT's logged SQL showed the full digest/ciphertext values
+  # unredacted before this was added).
+  self.filter_attributes += [ :signing_secret_digest, :signing_secret_ciphertext ]
+
+  # Separately-encrypted-at-rest signing secret usable by the delivery
+  # pipeline (specs/003-event-ingestion-delivery FR-031) — a narrow,
+  # explicitly documented amendment to the existing bcrypt digest/prefix
+  # fields above, which remain display-only and are never reversible.
+  # Non-deterministic: never queried by value, only decrypted at send time.
+  encrypts :signing_secret_ciphertext
+
   belongs_to :application
   has_many :event_subscriptions, dependent: :destroy
+  has_many :deliveries, dependent: :restrict_with_exception
 
   before_validation :default_status
   before_create :generate_signing_secret
@@ -25,6 +41,7 @@ class WebhookEndpoint < ApplicationRecord
     update!(
       signing_secret_digest: BCrypt::Password.create(secret),
       signing_secret_prefix: secret_prefix_for(secret),
+      signing_secret_ciphertext: secret,
       secret_rotated_at: Time.current
     )
     @plaintext_secret = secret
@@ -32,6 +49,17 @@ class WebhookEndpoint < ApplicationRecord
 
   def subscribed_event_types
     event_subscriptions.pluck(:event_type)
+  end
+
+  # Decrypts and returns the usable signing secret (nil if this endpoint
+  # predates this field and hasn't been rotated yet). Deliveries::Signer is
+  # the only caller.
+  def usable_signing_secret
+    signing_secret_ciphertext
+  end
+
+  def needs_secret_rotation?
+    signing_secret_ciphertext.nil?
   end
 
   private
@@ -44,6 +72,7 @@ class WebhookEndpoint < ApplicationRecord
     secret = generate_secret
     self.signing_secret_digest = BCrypt::Password.create(secret)
     self.signing_secret_prefix = secret_prefix_for(secret)
+    self.signing_secret_ciphertext = secret
     self.secret_rotated_at = Time.current
     @plaintext_secret = secret
   end

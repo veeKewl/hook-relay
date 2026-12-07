@@ -5,9 +5,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import type { Application } from '@/lib/types'
 
 export const ALL_APPLICATIONS = 'all'
+
+// Structural, not the mock `Application` type specifically: both the mock
+// and the real `@/lib/api/types` Application satisfy this, so pages already
+// migrated off the mock engine can pass real applications through as-is.
+interface SwitchableApplication {
+  id: string
+  name: string
+}
 
 export function ApplicationSwitcher({
   applications,
@@ -15,7 +22,7 @@ export function ApplicationSwitcher({
   onChange,
   allowAll,
 }: {
-  applications: Application[]
+  applications: SwitchableApplication[]
   value: string | null
   onChange: (id: string) => void
   allowAll?: boolean

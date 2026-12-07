@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { KeyRound } from 'lucide-react'
+import { KeyRound, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Sheet,
@@ -218,6 +218,12 @@ export function EndpointDetailSheet({
                 {endpoint.signing_secret_prefix}… · rotated{' '}
                 {relativeTime(endpoint.secret_rotated_at)}
               </p>
+              {endpoint.needs_secret_rotation && (
+                <p className="flex items-center gap-1.5 rounded-md bg-warning/15 px-2 py-1 text-xs font-medium text-warning">
+                  <TriangleAlert className="size-3.5" aria-hidden="true" />
+                  Secret needs rotation before this endpoint can receive deliveries
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"

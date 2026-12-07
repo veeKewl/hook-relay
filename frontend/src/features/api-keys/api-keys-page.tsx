@@ -1,48 +1,42 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/page-header'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
-import { CopyButton } from '@/components/copy-button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { CreateApiKeyDialog } from '@/features/api-keys/create-api-key-dialog'
-import { useApiKeys, useRevokeApiKey } from '@/hooks/use-api-keys'
-import type { ApiKey } from '@/lib/types'
+import { useApiKeys, useRevokeApiKey } from '@/features/api-keys/queries'
+import { useApplicationsList } from '@/features/applications/queries'
+import type { ApplicationApiKey } from '@/lib/api/types'
 import { relativeTime } from '@/lib/format'
 
-function MaskedSecret({ apiKey }: { apiKey: ApiKey }) {
-  const [revealed, setRevealed] = useState(false)
-  return (
-    <div className="flex items-center gap-1.5">
-      <code className="font-mono text-xs text-muted-foreground">
-        {revealed ? apiKey.secret : `${apiKey.prefix}${'•'.repeat(18)}`}
-      </code>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={revealed ? 'Hide secret' : 'Reveal secret'}
-        onClick={() => setRevealed((v) => !v)}
-      >
-        {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-      </Button>
-      {revealed && <CopyButton value={apiKey.secret} />}
-    </div>
-  )
-}
-
 export function ApiKeysPage() {
-  const { data: apiKeys, isLoading } = useApiKeys()
-  const revoke = useRevokeApiKey()
+  const { data: applicationsPages } = useApplicationsList()
+  const applications = useMemo(
+    () => applicationsPages?.pages.flatMap((page) => page.data) ?? [],
+    [applicationsPages],
+  )
+  const [applicationId, setApplicationId] = useState<string | undefined>(undefined)
+  const selectedApplicationId = applicationId ?? applications[0]?.id
 
-  async function handleRevoke(key: ApiKey) {
+  const { data: apiKeys, isLoading } = useApiKeys(selectedApplicationId)
+  const revoke = useRevokeApiKey(selectedApplicationId)
+
+  async function handleRevoke(key: ApplicationApiKey) {
     await revoke.mutateAsync(key.id)
     toast.success(`${key.label} revoked.`)
   }
 
-  const columns: ColumnDef<ApiKey>[] = [
+  const columns: ColumnDef<ApplicationApiKey>[] = [
     {
       accessorKey: 'label',
       header: 'Label',
@@ -51,25 +45,20 @@ export function ApiKeysPage() {
       ),
     },
     {
-      id: 'secret',
+      id: 'prefix',
       header: 'Key',
-      cell: ({ row }) => <MaskedSecret apiKey={row.original} />,
-    },
-    {
-      accessorKey: 'createdAt',
-      header: 'Created',
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {relativeTime(row.original.createdAt)}
-        </span>
+        <code className="font-mono text-xs text-muted-foreground">
+          {row.original.display_prefix}…
+        </code>
       ),
     },
     {
-      accessorKey: 'lastUsedAt',
-      header: 'Last used',
+      accessorKey: 'created_at',
+      header: 'Created',
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
-          {row.original.lastUsedAt ? relativeTime(row.original.lastUsedAt) : 'Never'}
+          {relativeTime(row.original.created_at)}
         </span>
       ),
     },
@@ -77,7 +66,7 @@ export function ApiKeysPage() {
       id: 'actions',
       header: '',
       cell: ({ row }) =>
-        row.original.revoked ? (
+        row.original.revoked_at ? (
           <span className="text-xs text-muted-foreground">Revoked</span>
         ) : (
           <div onClick={(e) => e.stopPropagation()}>
@@ -93,24 +82,50 @@ export function ApiKeysPage() {
     <div className="pb-12">
       <PageHeader
         title="API keys"
-        description="Mock credentials for authenticating API calls. No real access is granted."
-        action={<CreateApiKeyDialog />}
+        description="Application-scoped credentials that authenticate event-publishing requests."
+        action={
+          selectedApplicationId ? (
+            <CreateApiKeyDialog applicationId={selectedApplicationId} />
+          ) : undefined
+        }
       />
-      <div className="px-6 py-6 sm:px-8">
-        <div className="rounded-lg border border-border">
-          <DataTable
-            columns={columns}
-            data={apiKeys ?? []}
-            isLoading={isLoading}
-            emptyState={
-              <EmptyState
-                icon={KeyRound}
-                title="No API keys yet"
-                description="Create a key to get started."
-              />
-            }
-          />
+      <div className="space-y-4 px-6 py-6 sm:px-8">
+        <div className="max-w-xs space-y-1.5">
+          <Select value={selectedApplicationId} onValueChange={setApplicationId}>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select application" />
+            </SelectTrigger>
+            <SelectContent>
+              {applications.map((app) => (
+                <SelectItem key={app.id} value={app.id}>
+                  {app.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
+        {selectedApplicationId ? (
+          <div className="rounded-lg border border-border">
+            <DataTable
+              columns={columns}
+              data={apiKeys ?? []}
+              isLoading={isLoading}
+              emptyState={
+                <EmptyState
+                  icon={KeyRound}
+                  title="No API keys yet"
+                  description="Create a key to let this application publish events."
+                />
+              }
+            />
+          </div>
+        ) : (
+          <EmptyState
+            icon={KeyRound}
+            title="No applications yet"
+            description="Register an application first, then create an API key for it."
+          />
+        )}
       </div>
     </div>
   )

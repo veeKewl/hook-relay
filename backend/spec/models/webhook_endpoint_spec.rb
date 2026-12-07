@@ -125,6 +125,29 @@ RSpec.describe WebhookEndpoint, type: :model do
 
       expect { endpoint.rotate_secret! }.not_to raise_error
     end
+
+    it "populates a decryptable signing_secret_ciphertext, matching the freshly-revealed plaintext" do
+      endpoint = create(:webhook_endpoint, application: application)
+      endpoint.rotate_secret!
+
+      expect(endpoint.usable_signing_secret).to eq(endpoint.plaintext_secret)
+      expect(endpoint.needs_secret_rotation?).to eq(false)
+    end
+  end
+
+  describe "#needs_secret_rotation?" do
+    it "is true at creation time too: both creation and rotation populate the field" do
+      endpoint = create(:webhook_endpoint, application: application)
+      expect(endpoint.needs_secret_rotation?).to eq(false)
+      expect(endpoint.usable_signing_secret).to eq(endpoint.plaintext_secret)
+    end
+
+    it "is true for a legacy endpoint with no signing_secret_ciphertext" do
+      endpoint = create(:webhook_endpoint, application: application)
+      endpoint.update_column(:signing_secret_ciphertext, nil)
+
+      expect(endpoint.reload.needs_secret_rotation?).to eq(true)
+    end
   end
 
   describe "status transitions" do

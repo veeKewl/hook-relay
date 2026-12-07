@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Zap } from 'lucide-react'
 import { toast } from 'sonner'
@@ -22,11 +22,18 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { publishEventSchema, type PublishEventInput } from '@/lib/schemas'
-import { EVENT_TYPES, type Application } from '@/lib/types'
+import { publishTestEventSchema, type PublishTestEventInput } from '@/features/events/schemas'
+import { usePublishTestEvent } from '@/features/events/queries'
+import { useEventTypes } from '@/features/endpoints/queries'
 import { samplePayload } from '@/lib/sample-payloads'
-import { usePublishEvent } from '@/hooks/use-events'
-import { useEndpoints } from '@/hooks/use-endpoints'
+import { ApiError } from '@/lib/api/http-client'
+import type { Application } from '@/lib/api/types'
+import type { EventType } from '@/lib/types'
+
+function supportedEventTypes(application: Application | undefined, catalog: string[]): string[] {
+  if (!application || application.supported_event_types === null) return catalog
+  return application.supported_event_types
+}
 
 export function PublishEventButton({
   applications,
@@ -65,38 +72,45 @@ function PublishEventForm({
   defaultApplicationId?: string
   onDone: () => void
 }) {
-  const publishEvent = usePublishEvent()
-  const form = useForm<PublishEventInput>({
-    resolver: zodResolver(publishEventSchema),
+  const publishEvent = usePublishTestEvent()
+  const { data: eventTypesData } = useEventTypes()
+  const catalog = eventTypesData?.data ?? []
+
+  const form = useForm<PublishTestEventInput>({
+    resolver: zodResolver(publishTestEventSchema),
     defaultValues: {
-      applicationId: defaultApplicationId ?? applications[0]?.id ?? '',
-      type: EVENT_TYPES[0],
-      payload: JSON.stringify(samplePayload(EVENT_TYPES[0]), null, 2),
+      application_id: defaultApplicationId ?? applications[0]?.id ?? '',
+      type: catalog[0] ?? '',
+      payload: JSON.stringify(samplePayload((catalog[0] ?? 'order.created') as EventType), null, 2),
     },
   })
 
-  const applicationId = form.watch('applicationId')
+  const applicationId = form.watch('application_id')
   const type = form.watch('type')
-  const { data: endpoints } = useEndpoints(applicationId)
-  const matchingEndpoints = (endpoints ?? []).filter(
-    (e) => e.active && e.subscribedEvents.includes(type),
-  )
+  const selectedApplication = applications.find((a) => a.id === applicationId)
+  const availableEventTypes = supportedEventTypes(selectedApplication, catalog)
 
   useEffect(() => {
-    form.setValue('payload', JSON.stringify(samplePayload(type), null, 2))
+    if (type) form.setValue('payload', JSON.stringify(samplePayload(type as EventType), null, 2))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type])
 
-  async function onSubmit(values: PublishEventInput) {
-    const result = await publishEvent.mutateAsync(values)
-    if (result.deliveries.length === 0) {
-      toast.warning('Event published, but no active endpoint is subscribed to it.')
-    } else {
-      toast.success(
-        `Event published — ${result.deliveries.length} delivery attempt(s) dispatched.`,
-      )
+  async function onSubmit(values: PublishTestEventInput) {
+    try {
+      const result = await publishEvent.mutateAsync({
+        applicationId: values.application_id,
+        payload: { type: values.type, data: JSON.parse(values.payload) },
+      })
+      const deliveryCount = result.data.deliveries.length
+      if (deliveryCount === 0) {
+        toast.warning('Event published, but no active endpoint is subscribed to it.')
+      } else {
+        toast.success(`Event published — ${deliveryCount} delivery attempt(s) dispatched.`)
+      }
+      onDone()
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Failed to publish event.')
     }
-    onDone()
   }
 
   return (
@@ -104,60 +118,59 @@ function PublishEventForm({
       <DialogHeader>
         <DialogTitle>Publish test event</DialogTitle>
         <DialogDescription>
-          Simulates publishing an event from this application. No real network requests
-          are made.
+          Publishes a real event from this application through the live API.
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor="applicationId">Application</Label>
-          <Select
-            value={applicationId}
-            onValueChange={(v) => form.setValue('applicationId', v)}
-          >
-            <SelectTrigger id="applicationId" className="w-full">
-              <SelectValue placeholder="Select application" />
-            </SelectTrigger>
-            <SelectContent>
-              {applications.map((app) => (
-                <SelectItem key={app.id} value={app.id}>
-                  {app.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {form.formState.errors.applicationId && (
+          <Label htmlFor="application_id">Application</Label>
+          <Controller
+            control={form.control}
+            name="application_id"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="application_id" className="w-full">
+                  <SelectValue placeholder="Select application" />
+                </SelectTrigger>
+                <SelectContent>
+                  {applications.map((app) => (
+                    <SelectItem key={app.id} value={app.id}>
+                      {app.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {form.formState.errors.application_id && (
             <p className="text-xs text-destructive">
-              {form.formState.errors.applicationId.message}
+              {form.formState.errors.application_id.message}
             </p>
           )}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="type">Event type</Label>
-          <Select
-            value={type}
-            onValueChange={(v) => form.setValue('type', v as PublishEventInput['type'])}
-          >
-            <SelectTrigger id="type" className="w-full">
-              <SelectValue placeholder="Select event" />
-            </SelectTrigger>
-            <SelectContent>
-              {EVENT_TYPES.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Controller
+            control={form.control}
+            name="type"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="type" className="w-full">
+                  <SelectValue placeholder="Select event" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableEventTypes.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
         </div>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        {matchingEndpoints.length === 0
-          ? 'No active endpoint is subscribed to this event — publishing will record the event with no deliveries.'
-          : `Will dispatch to ${matchingEndpoints.length} subscribed endpoint${matchingEndpoints.length === 1 ? '' : 's'}.`}
-      </p>
 
       <div className="space-y-1.5">
         <Label htmlFor="payload">Payload (JSON)</Label>
@@ -168,9 +181,7 @@ function PublishEventForm({
           {...form.register('payload')}
         />
         {form.formState.errors.payload && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.payload.message}
-          </p>
+          <p className="text-xs text-destructive">{form.formState.errors.payload.message}</p>
         )}
       </div>
 

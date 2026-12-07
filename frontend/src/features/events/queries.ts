@@ -1,0 +1,40 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  getEvent,
+  listEvents,
+  publishTestEvent,
+  type ListEventsParams,
+  type PublishEventPayload,
+} from '@/lib/api/events'
+
+const eventsKey = (filters: Omit<ListEventsParams, 'cursor' | 'limit'>) =>
+  ['real-events', filters] as const
+
+export function useEventsList(filters: Omit<ListEventsParams, 'cursor' | 'limit'> = {}) {
+  return useInfiniteQuery({
+    queryKey: eventsKey(filters),
+    queryFn: ({ pageParam }: { pageParam?: string }) => listEvents({ ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.meta.next_cursor ?? undefined,
+  })
+}
+
+export function useEvent(id: string | undefined) {
+  return useQuery({
+    queryKey: ['real-event', id],
+    queryFn: () => getEvent(id as string),
+    enabled: Boolean(id),
+  })
+}
+
+export function usePublishTestEvent() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ applicationId, payload }: { applicationId: string; payload: PublishEventPayload }) =>
+      publishTestEvent(applicationId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [ 'real-events' ] })
+      queryClient.invalidateQueries({ queryKey: [ 'real-deliveries' ] })
+    },
+  })
+}

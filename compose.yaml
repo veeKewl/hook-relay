@@ -56,11 +56,17 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    command: ["bundle", "exec", "sidekiq"]
+    # Explicit concurrency, decoupled from RAILS_MAX_THREADS: Sidekiq
+    # otherwise defaults its own concurrency from that same env var, which
+    # database.yml also reads for pool size — leaving the sweeper thread
+    # (specs/003-event-ingestion-delivery research.md §3) with no spare
+    # connection under full worker load.
+    command: ["bundle", "exec", "sidekiq", "-c", "5"]
     env_file: .env
     environment:
       DATABASE_HOST: postgres
       REDIS_URL: redis://redis:6379/0
+      RAILS_MAX_THREADS: "6"
     volumes:
       - ./backend:/rails
       - backend_bundle:/usr/local/bundle
@@ -69,6 +75,17 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  dev-webhook-receiver:
+    # Local signature-verification test receiver (spec User Story 8). Never
+    # started by a plain `docker compose up` — only
+    # `docker compose --profile dev up dev-webhook-receiver` — and never
+    # referenced by a production image.
+    profiles: ["dev"]
+    build:
+      context: ./dev-webhook-receiver
+    ports:
+      - "4567:4567"
 
   frontend:
     build:

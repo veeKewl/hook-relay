@@ -15,11 +15,11 @@ The features below describe where the product is headed. See
 
 - [x] Register applications and manage their lifecycle (view, edit, archive, restore)
 - [x] Define and manage destination endpoints per application
-- [ ] Publish events through a versioned REST API
-- [ ] Asynchronously deliver events to subscribed endpoints with automatic retries
-- [ ] Maintain a complete, queryable delivery history per event and endpoint
-- [ ] Inspect and troubleshoot failed deliveries, including request/response detail
-- [ ] Manually replay failed deliveries
+- [x] Publish events through a versioned REST API
+- [x] Asynchronously deliver events to subscribed endpoints (initial attempt + bounded crash recovery)
+- [x] Maintain a complete, queryable delivery history per event and endpoint
+- [x] Inspect delivery attempts, including HTTP response status and failure reason
+- [ ] Configurable automatic retry policies and manual/bulk replay
 - [ ] Dashboards for delivery health, latency, and failure rates
 
 ## Technology stack
@@ -43,7 +43,8 @@ and TanStack Query as the single source of truth for server state on the fronten
 hook-relay/
 ├── frontend/              React + TypeScript single-page app (Vite)
 ├── backend/                Rails API-only application
-├── compose.yaml            Local development services (frontend, backend, sidekiq, postgres, redis)
+├── dev-webhook-receiver/    Standalone local test receiver for webhook delivery (dev-only, opt-in)
+├── compose.yaml            Local development services (frontend, backend, sidekiq, postgres, redis, dev-webhook-receiver)
 ├── Makefile                 Convenience commands for local development
 ├── .github/workflows/      CI pipeline definitions
 ├── AGENTS.md                Engineering guidelines for AI-assisted development
@@ -76,6 +77,23 @@ Copy the printed token into `frontend/.env` (`cp frontend/.env.example frontend/
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:3001
 - Health check: http://localhost:3001/api/v1/health
+
+#### Local webhook delivery test receiver (optional)
+
+To exercise the complete publish → match → sign → deliver → verify pipeline
+against a real (local-only) destination, start the standalone test receiver
+alongside the rest of the stack:
+
+```bash
+docker compose --profile dev up -d dev-webhook-receiver
+```
+
+It is never started by a plain `docker compose up`. See
+[`dev-webhook-receiver/README.md`](dev-webhook-receiver/README.md) for how to
+point an endpoint at it and verify a real signed delivery. Registering an
+endpoint at its address only succeeds when the backend runs with
+`RAILS_ENV=development` and `DEV_WEBHOOK_RECEIVER_HOSTS` (see `.env.example`)
+names it explicitly — this allowance has no effect anywhere else.
 
 ### Running services natively
 
@@ -150,12 +168,23 @@ registration time only, with full re-validation at actual delivery time
 (including DNS re-resolution) explicitly deferred to the delivery feature
 that consumes these endpoints next.
 
-Everything else — Events, Deliveries, Failed Deliveries, API Keys, and the
-webhook delivery simulation on the Overview/Events pages — is still an
-interactive **frontend prototype backed by mock, client-side data**
-(`frontend/src/lib/mock-engine`), unaffected by the real features above. No
-event publishing, delivery processing, or API key issuance exists on the
-backend yet.
+**Event Ingestion & Asynchronous Webhook Delivery is implemented**,
+specified and built via
+[GitHub Spec Kit](specs/003-event-ingestion-delivery/) on top of the above:
+publishing events through a versioned, application-API-key-authenticated
+endpoint with idempotency; synchronous subscription matching and durable
+delivery-record creation; asynchronous, SSRF-safe, HMAC-SHA256-signed
+outbound delivery via Sidekiq, with a bounded (at most 2-attempt) crash-
+recovery path and no unbounded automatic retrying; full delivery-attempt
+history; and issuing/revoking per-application API keys. See
+[`specs/003-event-ingestion-delivery/spec.md`](specs/003-event-ingestion-delivery/spec.md)
+for the full behavior spec. The Events, Deliveries, and API Keys pages read
+and write through this real backend. **Failed Deliveries and Overview
+remain an interactive frontend prototype backed by mock, client-side data**
+(`frontend/src/lib/mock-engine`), clearly labeled as demo data in the UI, and
+unaffected by the real features above. Configurable retry policies, backoff,
+dead-letter handling, and manual/bulk replay are explicitly out of scope for
+this phase.
 
 **Authentication is not yet implemented.** Application Management endpoints
 are gated by an interim, workspace-scoped token (`X-Workspace-Token`) rather
@@ -163,7 +192,10 @@ than real user accounts/login — see
 [`specs/001-application-management/research.md`](specs/001-application-management/research.md#2-interim-authenticationworkspace-resolution-shim)
 for why, and do not deploy this API publicly until a real auth feature
 replaces it. For local use, `bin/rails db:seed` creates a workspace and
-prints its token; put it in `frontend/.env` as `VITE_WORKSPACE_TOKEN`.
+prints its token; put it in `frontend/.env` as `VITE_WORKSPACE_TOKEN`. Event
+publishing (`POST /api/v1/events`) uses a separate, application-scoped API
+key instead (`Authorization: Bearer hr_live_...`) — create one from the API
+Keys page or `POST /api/v1/applications/:id/api_keys`.
 
 Visual design, the application's domain model, and all product features are
 intentionally out of scope for this phase and will follow in subsequent work.

@@ -15,28 +15,28 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { createApiKeySchema, type CreateApiKeyInput } from '@/lib/schemas'
-import { useCreateApiKey } from '@/hooks/use-api-keys'
 import { CopyButton } from '@/components/copy-button'
+import { createApiKeySchema, type CreateApiKeyInput } from '@/features/api-keys/schemas'
+import { useCreateApiKey } from '@/features/api-keys/queries'
 
-export function CreateApiKeyDialog() {
+export function CreateApiKeyDialog({ applicationId }: { applicationId: string }) {
   const [open, setOpen] = useState(false)
-  const [createdSecret, setCreatedSecret] = useState<string | null>(null)
-  const createApiKey = useCreateApiKey()
+  const [createdToken, setCreatedToken] = useState<string | null>(null)
+  const createApiKey = useCreateApiKey(applicationId)
   const form = useForm<CreateApiKeyInput>({
     resolver: zodResolver(createApiKeySchema),
     defaultValues: { label: '' },
   })
 
   async function onSubmit(values: CreateApiKeyInput) {
-    const key = await createApiKey.mutateAsync(values)
-    setCreatedSecret(key.secret)
+    const result = await createApiKey.mutateAsync(values.label)
+    setCreatedToken(result.data.api_key)
     form.reset()
   }
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
-    if (!next) setCreatedSecret(null)
+    if (!next) setCreatedToken(null)
   }
 
   return (
@@ -48,17 +48,17 @@ export function CreateApiKeyDialog() {
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
-        {createdSecret ? (
+        {createdToken ? (
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>Key created</DialogTitle>
               <DialogDescription>
-                Copy this secret now — it won't be shown again.
+                Copy this key now — it won't be shown again.
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-2">
-              <code className="truncate font-mono text-xs">{createdSecret}</code>
-              <CopyButton value={createdSecret} label="Copy secret" />
+              <code className="truncate font-mono text-xs">{createdToken}</code>
+              <CopyButton value={createdToken} label="Copy key" />
             </div>
             <DialogFooter>
               <Button
@@ -76,14 +76,14 @@ export function CreateApiKeyDialog() {
             <DialogHeader>
               <DialogTitle>Create API key</DialogTitle>
               <DialogDescription>
-                Mock credential for demoing authenticated API calls.
+                Authenticates event-publishing requests on this application's behalf.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-1.5">
               <Label htmlFor="key-label">Label</Label>
               <Input
                 id="key-label"
-                placeholder="Production"
+                placeholder="Production server"
                 {...form.register('label')}
               />
               {form.formState.errors.label && (

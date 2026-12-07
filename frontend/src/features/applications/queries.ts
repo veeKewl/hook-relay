@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   useInfiniteQuery,
   useMutation,
@@ -29,6 +30,17 @@ export function useApplicationsList(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.meta.next_cursor ?? undefined,
   })
+}
+
+// id -> name lookup for pages that already read real data (Events,
+// Deliveries, API Keys) and need to display an owning application's name
+// without duplicating the full list query's shape.
+export function useApplicationsMap(): Map<string, string> {
+  const { data } = useApplicationsList()
+  return useMemo(
+    () => new Map((data?.pages.flatMap((page) => page.data) ?? []).map((a) => [a.id, a.name])),
+    [data],
+  )
 }
 
 export function useApplication(id: string | undefined) {

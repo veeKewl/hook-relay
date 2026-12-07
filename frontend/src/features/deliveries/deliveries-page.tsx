@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { PageHeader } from '@/components/page-header'
 import { ApplicationSwitcher, ALL_APPLICATIONS } from '@/components/application-switcher'
+import { ErrorState } from '@/components/error-state'
 import {
   Select,
   SelectContent,
@@ -10,41 +11,54 @@ import {
 } from '@/components/ui/select'
 import { DeliveriesTable } from '@/features/deliveries/deliveries-table'
 import { DeliveryDetailSheet } from '@/features/deliveries/delivery-detail-sheet'
-import { useApplications } from '@/hooks/use-applications'
-import { useDeliveries } from '@/hooks/use-deliveries'
+import { useApplicationsList } from '@/features/applications/queries'
+import { useDeliveriesList } from '@/features/deliveries/queries'
 import { useUiStore } from '@/stores/ui-store'
-import type { DeliveryStatus } from '@/lib/types'
+import type { DeliveryStatus } from '@/lib/api/types'
 
 const STATUS_OPTIONS: { value: DeliveryStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All statuses' },
   { value: 'delivered', label: 'Delivered' },
-  { value: 'retrying', label: 'Retrying' },
+  { value: 'processing', label: 'Processing' },
   { value: 'pending', label: 'Pending' },
   { value: 'failed', label: 'Failed' },
 ]
 
 export function DeliveriesPage() {
-  const { data: applications } = useApplications()
+  const { data: applicationsPages } = useApplicationsList()
+  const applications = useMemo(
+    () => applicationsPages?.pages.flatMap((page) => page.data) ?? [],
+    [applicationsPages],
+  )
   const selectedApplicationId = useUiStore((s) => s.selectedApplicationId)
   const setSelectedApplicationId = useUiStore((s) => s.setSelectedApplicationId)
   const [status, setStatus] = useState<DeliveryStatus | 'all'>('all')
   const [openDeliveryId, setOpenDeliveryId] = useState<string | null>(null)
 
   const applicationFilter = selectedApplicationId ?? ALL_APPLICATIONS
-  const { data: deliveries, isLoading } = useDeliveries({
-    applicationId: applicationFilter === ALL_APPLICATIONS ? undefined : applicationFilter,
+  const {
+    data: deliveriesPages,
+    isLoading,
+    isError,
+    refetch,
+  } = useDeliveriesList({
+    application_id: applicationFilter === ALL_APPLICATIONS ? undefined : applicationFilter,
     status: status === 'all' ? undefined : status,
   })
+  const deliveries = useMemo(
+    () => deliveriesPages?.pages.flatMap((page) => page.data) ?? [],
+    [deliveriesPages],
+  )
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Deliveries"
-        description="Every delivery attempt, across every endpoint."
+        description="Every delivery attempt, across every endpoint. Delivery is at-least-once — see Documentation for how to deduplicate."
       />
       <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
         <ApplicationSwitcher
-          applications={applications ?? []}
+          applications={applications}
           value={applicationFilter}
           onChange={setSelectedApplicationId}
           allowAll
@@ -66,13 +80,21 @@ export function DeliveriesPage() {
         </Select>
       </div>
       <div className="px-6 pb-6 sm:px-8">
-        <div className="rounded-lg border border-border">
-          <DeliveriesTable
-            deliveries={deliveries ?? []}
-            isLoading={isLoading}
-            onRowClick={(delivery) => setOpenDeliveryId(delivery.id)}
+        {isError ? (
+          <ErrorState
+            title="Couldn't load deliveries"
+            description="Something went wrong fetching deliveries from the server."
+            onRetry={() => refetch()}
           />
-        </div>
+        ) : (
+          <div className="rounded-lg border border-border">
+            <DeliveriesTable
+              deliveries={deliveries}
+              isLoading={isLoading}
+              onRowClick={(delivery) => setOpenDeliveryId(delivery.id)}
+            />
+          </div>
+        )}
       </div>
       <DeliveryDetailSheet
         deliveryId={openDeliveryId}

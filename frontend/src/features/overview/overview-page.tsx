@@ -12,8 +12,8 @@ import {
 import { StatRow } from '@/features/overview/stat-row'
 import { DeliveryVolumeChart } from '@/features/overview/delivery-volume-chart'
 import { EndpointHealthList } from '@/features/overview/endpoint-health-list'
-import { EventsTable } from '@/features/events/events-table'
-import { PublishEventButton } from '@/features/events/publish-event-dialog'
+import { MockEventsTable } from '@/features/overview/mock-events-table'
+import { MockPublishEventButton } from '@/features/overview/mock-publish-event-dialog'
 
 export function OverviewPage() {
   const { data: applications } = useApplications()
@@ -41,11 +41,11 @@ export function OverviewPage() {
       <PageHeader
         title="Overview"
         description="Delivery health across every application and endpoint."
-        action={<PublishEventButton applications={applications ?? []} />}
+        action={<MockPublishEventButton applications={applications ?? []} />}
       />
-      <p className="px-6 pt-3 text-xs text-muted-foreground sm:px-8">
-        Figures below reflect seeded demo data for this preview — see Settings to reset
-        it.
+      <p className="px-6 pt-3 text-xs font-medium text-warning sm:px-8">
+        Demo data — these figures are simulated, not your real Events and Deliveries. See
+        Settings to reset it.
       </p>
 
       {!isLoading && <StatRow stats={stats} />}
@@ -70,7 +70,7 @@ export function OverviewPage() {
       <section className="space-y-3 px-6 sm:px-8">
         <h2 className="text-sm font-medium text-foreground">Recent events</h2>
         <div className="rounded-lg border border-border">
-          <EventsTable events={(events ?? []).slice(0, 8)} isLoading={isLoading} />
+          <MockEventsTable events={(events ?? []).slice(0, 8)} isLoading={isLoading} />
         </div>
       </section>
     </div>

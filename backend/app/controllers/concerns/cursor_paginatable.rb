@@ -20,19 +20,25 @@ module CursorPaginatable
     Base64.urlsafe_encode64({ created_at: record.created_at.iso8601(6), id: record.id }.to_json)
   end
 
-  def apply_cursor(scope, cursor)
+  def apply_cursor(scope, cursor, direction: :asc)
     decoded = JSON.parse(Base64.urlsafe_decode64(cursor))
     table = scope.table_name
+    operator = direction == :desc ? "<" : ">"
     scope.where(
-      "(#{table}.created_at, #{table}.id) > (?, ?)",
+      "(#{table}.created_at, #{table}.id) #{operator} (?, ?)",
       decoded["created_at"], decoded["id"]
     )
   rescue ArgumentError, JSON::ParserError
     scope
   end
 
-  def paginate_cursor(scope, cursor:, limit:)
-    scope = apply_cursor(scope, cursor) if cursor.present?
+  # direction: :asc (default, every existing caller's unchanged behavior) or
+  # :desc — the caller is responsible for ordering `scope` to match (e.g.
+  # `.order(created_at: :desc, id: :desc)`); this only flips the cursor
+  # comparison operator to match that order (specs/003-event-ingestion-delivery
+  # research.md — Events/Deliveries lists are newest-first).
+  def paginate_cursor(scope, cursor:, limit:, direction: :asc)
+    scope = apply_cursor(scope, cursor, direction: direction) if cursor.present?
 
     clamped_limit = clamp_limit(limit)
     records = scope.limit(clamped_limit + 1).to_a

@@ -87,6 +87,7 @@ module Api
           status: endpoint.status,
           signing_secret_prefix: endpoint.signing_secret_prefix,
           secret_rotated_at: endpoint.secret_rotated_at.iso8601,
+          needs_secret_rotation: endpoint.needs_secret_rotation?,
           subscribed_event_types: endpoint.event_subscriptions.map { |s|
             { id: s.id, event_type: s.event_type, created_at: s.created_at.iso8601 }
           },

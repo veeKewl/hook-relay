@@ -68,6 +68,35 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
       expect(WebhookEndpoint.count).to eq(0)
     end
 
+    it "permits the development-allow-listed receiver address only under Rails.env.development?" do
+      original = ENV["DEV_WEBHOOK_RECEIVER_HOSTS"]
+      ENV["DEV_WEBHOOK_RECEIVER_HOSTS"] = "dev-webhook-receiver:4567"
+      allow(Rails.env).to receive(:development?).and_return(true)
+
+      post "/api/v1/endpoints",
+           params: { application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/" },
+           headers: headers, as: :json
+
+      expect(response).to have_http_status(:created)
+    ensure
+      ENV["DEV_WEBHOOK_RECEIVER_HOSTS"] = original
+    end
+
+    it "rejects the identical development receiver address outside development" do
+      original = ENV["DEV_WEBHOOK_RECEIVER_HOSTS"]
+      ENV["DEV_WEBHOOK_RECEIVER_HOSTS"] = "dev-webhook-receiver:4567"
+      allow(Rails.env).to receive(:development?).and_return(false)
+
+      post "/api/v1/endpoints",
+           params: { application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/" },
+           headers: headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(WebhookEndpoint.find_by(name: "Dev Receiver")).to be_nil
+    ensure
+      ENV["DEV_WEBHOOK_RECEIVER_HOSTS"] = original
+    end
+
     it "rejects an event type unsupported by the owning application and creates nothing" do
       application.update!(supported_event_types: [ "order.created" ])
 
@@ -113,6 +142,16 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
       expect(body["id"]).to eq(endpoint.id)
       expect(body).not_to have_key("signing_secret")
       expect(body["signing_secret_prefix"]).to eq(endpoint.signing_secret_prefix)
+      expect(body["needs_secret_rotation"]).to eq(false)
+    end
+
+    it "flags needs_secret_rotation on a legacy endpoint with no usable secret" do
+      endpoint = create(:webhook_endpoint, application: application)
+      endpoint.update_column(:signing_secret_ciphertext, nil)
+
+      get "/api/v1/endpoints/#{endpoint.id}", headers: headers
+
+      expect(JSON.parse(response.body)["data"]["needs_secret_rotation"]).to eq(true)
     end
 
     it "returns 404 for a nonexistent id" do

@@ -14,6 +14,15 @@ require 'webmock/rspec'
 # Never allow real outbound HTTP requests from specs; webhook delivery must be stubbed.
 WebMock.disable_net_connect!(allow_localhost: false)
 
+# Sidekiq's `perform_async` otherwise pushes straight to Redis — and since
+# REDIS_URL is shared with development, an unstubbed call in a spec would
+# enqueue a real job for a delivery_id that only ever existed inside that
+# spec's rolled-back transaction, which the real dev Sidekiq process would
+# then fail to find. `fake!` queues in-memory instead; explicit specs that
+# need real job *execution* (not just enqueueing) call `.new.perform(...)`
+# directly rather than relying on the queue draining itself.
+Sidekiq.testing!(:fake)
+
 # Requires supporting ruby files with custom matchers and macros, etc, in
 # spec/support/ and its subdirectories. Files matching `spec/**/*_spec.rb` are
 # run as spec files by default. This means that files in spec/support that end

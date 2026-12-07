@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { DeliveryStatusBadge } from '@/components/status-badge'
 import { EventTypeBadge } from '@/features/events/event-type-badge'
-import { DeliveryDetailSheet } from '@/features/deliveries/delivery-detail-sheet'
+import { MockDeliveryDetailSheet } from '@/features/failed-deliveries/mock-delivery-detail-sheet'
 import { useApplications } from '@/hooks/use-applications'
 import { useDeliveries, useReplayDelivery } from '@/hooks/use-deliveries'
 import { useApplicationsMap } from '@/hooks/use-applications-map'
@@ -134,6 +134,9 @@ export function FailedDeliveriesPage() {
         title="Failed deliveries"
         description="Deliveries that exhausted their retries. Inspect and replay them here."
       />
+      <p className="px-6 pt-3 text-xs font-medium text-warning sm:px-8">
+        Demo data — this page is simulated, not your real Deliveries.
+      </p>
       <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
         <ApplicationSwitcher
           applications={applications ?? []}
@@ -159,7 +162,7 @@ export function FailedDeliveriesPage() {
           />
         </div>
       </div>
-      <DeliveryDetailSheet
+      <MockDeliveryDetailSheet
         deliveryId={openDeliveryId}
         onOpenChange={(open) => !open && setOpenDeliveryId(null)}
       />

@@ -1,0 +1,7 @@
+source "https://rubygems.org"
+
+ruby "3.4.13"
+
+# WEBrick was removed from Ruby's standard library in Ruby 3.0; this is the
+# receiver's only dependency (openssl/json/socket remain stdlib).
+gem "webrick", "~> 1.9"

@@ -29,6 +29,23 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: application_api_keys; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.application_api_keys (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    application_id uuid NOT NULL,
+    label character varying NOT NULL,
+    lookup_id character varying NOT NULL,
+    key_salt character varying NOT NULL,
+    key_digest character varying NOT NULL,
+    display_prefix character varying NOT NULL,
+    revoked_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: applications; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -59,6 +76,45 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    event_id uuid NOT NULL,
+    webhook_endpoint_id uuid NOT NULL,
+    application_id uuid NOT NULL,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    destination_url character varying NOT NULL,
+    attempts_count integer DEFAULT 0 NOT NULL,
+    current_attempt_id uuid,
+    last_attempt_started_at timestamp(6) without time zone,
+    last_enqueued_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: delivery_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.delivery_attempts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    delivery_id uuid NOT NULL,
+    attempt_number integer NOT NULL,
+    destination_url character varying NOT NULL,
+    outcome character varying,
+    http_status integer,
+    duration_ms integer,
+    error_category character varying,
+    response_excerpt text,
+    started_at timestamp(6) without time zone NOT NULL,
+    completed_at timestamp(6) without time zone
+);
+
+
+--
 -- Name: event_subscriptions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -66,6 +122,20 @@ CREATE TABLE public.event_subscriptions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     webhook_endpoint_id uuid NOT NULL,
     event_type character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    application_id uuid NOT NULL,
+    event_type character varying NOT NULL,
+    payload jsonb NOT NULL,
+    idempotency_key character varying,
     created_at timestamp(6) without time zone NOT NULL
 );
 
@@ -94,7 +164,8 @@ CREATE TABLE public.webhook_endpoints (
     signing_secret_prefix character varying NOT NULL,
     secret_rotated_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    signing_secret_ciphertext text
 );
 
 
@@ -109,6 +180,14 @@ CREATE TABLE public.workspaces (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
+
+
+--
+-- Name: application_api_keys application_api_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_api_keys
+    ADD CONSTRAINT application_api_keys_pkey PRIMARY KEY (id);
 
 
 --
@@ -128,11 +207,35 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 
 --
+-- Name: deliveries deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: delivery_attempts delivery_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.delivery_attempts
+    ADD CONSTRAINT delivery_attempts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: event_subscriptions event_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.event_subscriptions
     ADD CONSTRAINT event_subscriptions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: events events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.events
+    ADD CONSTRAINT events_pkey PRIMARY KEY (id);
 
 
 --
@@ -167,6 +270,20 @@ CREATE UNIQUE INDEX idx_on_webhook_endpoint_id_event_type_562d81d827 ON public.e
 
 
 --
+-- Name: index_application_api_keys_on_application_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_application_api_keys_on_application_id ON public.application_api_keys USING btree (application_id);
+
+
+--
+-- Name: index_application_api_keys_on_lookup_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_application_api_keys_on_lookup_id ON public.application_api_keys USING btree (lookup_id);
+
+
+--
 -- Name: index_applications_on_workspace_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -188,10 +305,87 @@ CREATE INDEX index_applications_on_workspace_id_and_status ON public.application
 
 
 --
+-- Name: index_deliveries_on_application_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_application_id ON public.deliveries USING btree (application_id);
+
+
+--
+-- Name: index_deliveries_on_application_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_application_id_and_created_at ON public.deliveries USING btree (application_id, created_at);
+
+
+--
+-- Name: index_deliveries_on_event_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_event_id ON public.deliveries USING btree (event_id);
+
+
+--
+-- Name: index_deliveries_on_event_id_and_webhook_endpoint_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_deliveries_on_event_id_and_webhook_endpoint_id ON public.deliveries USING btree (event_id, webhook_endpoint_id);
+
+
+--
+-- Name: index_deliveries_on_status_and_last_attempt_started_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_status_and_last_attempt_started_at ON public.deliveries USING btree (status, last_attempt_started_at);
+
+
+--
+-- Name: index_deliveries_on_webhook_endpoint_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_webhook_endpoint_id ON public.deliveries USING btree (webhook_endpoint_id);
+
+
+--
+-- Name: index_delivery_attempts_on_delivery_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_delivery_attempts_on_delivery_id ON public.delivery_attempts USING btree (delivery_id);
+
+
+--
+-- Name: index_delivery_attempts_on_delivery_id_and_attempt_number; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_delivery_attempts_on_delivery_id_and_attempt_number ON public.delivery_attempts USING btree (delivery_id, attempt_number);
+
+
+--
 -- Name: index_event_subscriptions_on_webhook_endpoint_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_event_subscriptions_on_webhook_endpoint_id ON public.event_subscriptions USING btree (webhook_endpoint_id);
+
+
+--
+-- Name: index_events_on_application_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_events_on_application_id ON public.events USING btree (application_id);
+
+
+--
+-- Name: index_events_on_application_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_events_on_application_id_and_created_at ON public.events USING btree (application_id, created_at);
+
+
+--
+-- Name: index_events_on_application_id_and_idempotency_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_events_on_application_id_and_idempotency_key ON public.events USING btree (application_id, idempotency_key) WHERE (idempotency_key IS NOT NULL);
 
 
 --
@@ -216,6 +410,38 @@ CREATE UNIQUE INDEX index_workspaces_on_api_token ON public.workspaces USING btr
 
 
 --
+-- Name: deliveries fk_rails_37cc1ddcaf; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT fk_rails_37cc1ddcaf FOREIGN KEY (event_id) REFERENCES public.events(id);
+
+
+--
+-- Name: deliveries fk_rails_42b3f42e1b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT fk_rails_42b3f42e1b FOREIGN KEY (application_id) REFERENCES public.applications(id);
+
+
+--
+-- Name: events fk_rails_5502771cf0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.events
+    ADD CONSTRAINT fk_rails_5502771cf0 FOREIGN KEY (application_id) REFERENCES public.applications(id);
+
+
+--
+-- Name: deliveries fk_rails_5e8e6252ee; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT fk_rails_5e8e6252ee FOREIGN KEY (webhook_endpoint_id) REFERENCES public.webhook_endpoints(id);
+
+
+--
 -- Name: event_subscriptions fk_rails_95dcf07d3b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -229,6 +455,22 @@ ALTER TABLE ONLY public.event_subscriptions
 
 ALTER TABLE ONLY public.applications
     ADD CONSTRAINT fk_rails_a931e489df FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id);
+
+
+--
+-- Name: delivery_attempts fk_rails_cd1ebe6965; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.delivery_attempts
+    ADD CONSTRAINT fk_rails_cd1ebe6965 FOREIGN KEY (delivery_id) REFERENCES public.deliveries(id);
+
+
+--
+-- Name: application_api_keys fk_rails_d88dd22112; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_api_keys
+    ADD CONSTRAINT fk_rails_d88dd22112 FOREIGN KEY (application_id) REFERENCES public.applications(id);
 
 
 --
@@ -246,6 +488,11 @@ ALTER TABLE ONLY public.webhook_endpoints
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208000005'),
+('20261208000004'),
+('20261208000003'),
+('20261208000002'),
+('20261208000001'),
 ('20261207000003'),
 ('20261207000002'),
 ('20261207000001'),

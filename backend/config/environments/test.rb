@@ -50,4 +50,12 @@ Rails.application.configure do
 
   # Raise error when a before_action's only/except options reference missing actions.
   config.action_controller.raise_on_missing_callback_actions = true
+
+  # Fixed, literal, non-secret Active Record Encryption keys for the test
+  # environment (research.md §4 of specs/003-event-ingestion-delivery) — CI
+  # has no credentials.yml.enc/master.key to decrypt, and these keys protect
+  # nothing in a test database, so they are safe to commit as-is.
+  config.active_record.encryption.primary_key = "test" * 8
+  config.active_record.encryption.deterministic_key = "test" * 8
+  config.active_record.encryption.key_derivation_salt = "test" * 8
 end
