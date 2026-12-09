@@ -48,7 +48,8 @@ module Events
     end
 
     def replay(event)
-      raise ConflictError unless event.event_type == @event_type && @application.events.where(id: event.id, payload: @payload).exists?
+      raise ConflictError unless event.event_type == @event_type && @application.events.where(id: event.id,
+        payload: @payload).exists?
 
       Result.new(event: event, replay: true)
     end
@@ -56,7 +57,10 @@ module Events
     def fan_out(event)
       endpoints = @application.webhook_endpoints.where(status: "active").joins(:event_subscriptions)
         .where(event_subscriptions: { event_type: event.event_type })
-        .select(:id, :destination_url, :destination_revision, :retries_enabled, :max_attempts, :initial_delay_seconds, :max_delay_seconds).distinct
+        .select(
+          :id, :destination_url, :destination_revision, :retries_enabled, :max_attempts,
+          :initial_delay_seconds, :max_delay_seconds
+        ).distinct
 
       policy = Deliveries::RetryPolicy.read(@application)
       Delivery.with_connection do |connection|

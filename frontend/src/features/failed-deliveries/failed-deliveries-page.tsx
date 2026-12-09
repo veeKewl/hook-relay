@@ -232,7 +232,7 @@ export function FailedDeliveriesPage() {
       {confirmation && (
         <ReplayDialog
           ids={confirmation}
-          onClose={() => {
+          onClose={function closeReplay() {
             setConfirmation(null)
             setSelected([])
           }}

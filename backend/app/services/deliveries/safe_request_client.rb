@@ -16,8 +16,10 @@ module Deliveries
     Result = Struct.new(:outcome, :http_status, :duration_ms, :error_category, :response_excerpt,
       :request_started_at, :observed_at, :retry_after_seconds, :transient, keyword_init: true)
 
-    def self.call(url:, headers:, body:, resolver: nil, before_send: nil, on_close: nil, capture_excerpt: DeliveryHistory.legacy_enabled?)
-      new(url: url, headers: headers, body: body, resolver: resolver, before_send: before_send, on_close: on_close, capture_excerpt: capture_excerpt).call
+    def self.call(url:, headers:, body:, resolver: nil, before_send: nil, on_close: nil,
+      capture_excerpt: DeliveryHistory.legacy_enabled?)
+      new(url: url, headers: headers, body: body, resolver: resolver, before_send: before_send, on_close: on_close,
+        capture_excerpt: capture_excerpt).call
     end
 
     def initialize(url:, headers:, body:, resolver:, before_send:, on_close:, capture_excerpt:)
@@ -100,7 +102,9 @@ module Deliveries
       catch(:response_complete) do
         Timeout.timeout(http.open_timeout) { http.start }
         peer = DestinationSafety.literal_ip(http.ipaddr)
-        return failed("unsafe_destination") unless peer && DestinationSafety.normalize(peer) == DestinationSafety.normalize(ip)
+        unless peer && DestinationSafety.normalize(peer) == DestinationSafety.normalize(ip)
+          return failed("unsafe_destination")
+        end
 
         http.read_timeout = http.write_timeout = remaining
         return failed("interrupted") if @before_send && !@before_send.call

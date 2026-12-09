@@ -27,7 +27,8 @@ module Deliveries
     def self.recover!(delivery, attempt, now)
       return if attempt.send_authorized_at && !attempt.transport_closed_at
 
-      unless !delivery.interruption_recovery_used && RetryDecision.remaining?(delivery.policy_snapshot, delivery.automatic_attempts_count)
+      unless !delivery.interruption_recovery_used && RetryDecision.remaining?(delivery.policy_snapshot,
+        delivery.automatic_attempts_count)
         delivery.update!(recovery_eligible_at: nil)
         return
       end

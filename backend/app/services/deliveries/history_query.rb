@@ -38,7 +38,8 @@ module Deliveries
         data.merge!(accepted_at: item.accepted_at.iso8601, initiator_workspace_id: item.workspace_id)
       end
       if execution
-        data.merge!(execution_status: item.execution_status, execution_failure_reason: Diagnostics.reason(item.execution_failure_reason))
+        data.merge!(execution_status: item.execution_status,
+          execution_failure_reason: Diagnostics.reason(item.execution_failure_reason))
       end
       data
     end

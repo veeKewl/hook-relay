@@ -12,7 +12,8 @@ RSpec.describe Deliveries::Recovery do
     expect { described_class.reconcile(delivery) }.not_to change { delivery.reload.status }
     set_delivery_clock(now + 30)
     described_class.reconcile(delivery)
-    expect(delivery.reload).to have_attributes(status: "scheduled", interruption_recovery_used: true, work_generation: 2)
+    expect(delivery.reload).to have_attributes(status: "scheduled", interruption_recovery_used: true,
+      work_generation: 2)
     expect(attempt.reload.error_category).to eq("interrupted")
     expect(work.authorize(attempt)).to be_nil
 
@@ -21,7 +22,8 @@ RSpec.describe Deliveries::Recovery do
     expect(recovery).to be_interruption_recovery
     set_delivery_clock(recovery.started_at + 30)
     described_class.reconcile(delivery)
-    expect(delivery.reload).to have_attributes(status: "failed", last_failure_reason: "outcome_unknown", work_due_at: nil)
+    expect(delivery.reload).to have_attributes(status: "failed", last_failure_reason: "outcome_unknown",
+      work_due_at: nil)
   end
 
   it "keeps an authorized expired send unresolved until its verified closure" do

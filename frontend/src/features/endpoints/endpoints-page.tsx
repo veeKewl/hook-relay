@@ -51,19 +51,22 @@ export function EndpointsPage() {
 
   const endpoints = data?.pages.flatMap((page) => page.data) ?? []
 
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return
-    const sentinel = sentinelRef.current
-    if (!sentinel) return
+  useEffect(
+    function observeNextPage() {
+      if (typeof IntersectionObserver === 'undefined') return
+      const sentinel = sentinelRef.current
+      if (!sentinel) return
 
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-        fetchNextPage()
-      }
-    })
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
+      const observer = new IntersectionObserver((entries) => {
+        if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage()
+        }
+      })
+      observer.observe(sentinel)
+      return () => observer.disconnect()
+    },
+    [fetchNextPage, hasNextPage, isFetchingNextPage],
+  )
 
   function applicationFor(endpoint: WebhookEndpoint) {
     return applications.find((a) => a.id === endpoint.application_id)

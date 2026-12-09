@@ -81,7 +81,8 @@ RSpec.describe "Api::V1::EventIngestion", type: :request do
     it "completes well under 500ms against a destination stub with an artificial delay" do
       endpoint = create(:webhook_endpoint, application: application)
       create(:event_subscription, webhook_endpoint: endpoint, event_type: "order.created")
-      allow(DeliveryJob).to receive(:perform_async) # the delay belongs to the (unexercised) delivery job, not this request
+      # The delay belongs to the delivery job, which this request spec does not run.
+      allow(DeliveryJob).to receive(:perform_async)
 
       started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       publish({ type: "order.created", data: {} })

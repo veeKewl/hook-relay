@@ -7,7 +7,8 @@ RSpec.describe SignatureVerification do
     secret = "disposable_secret"
     body = '{"event_id":"fixture","type":"task.completed","data":{}}'
     signature = Deliveries::Signer.sign(secret: secret, timestamp: timestamp, raw_body: body)
-    request = { secret: secret, timestamp: timestamp, raw_body: body, signature: signature, version: "v1", now: timestamp.to_i }
+    request = { secret: secret, timestamp: timestamp, raw_body: body, signature: signature, version: "v1",
+      now: timestamp.to_i }
     expect(described_class.valid?(**request)).to be true
     expect(described_class.valid?(**request, raw_body: "#{body} ")).to be false
     expect(described_class.valid?(**request, now: timestamp.to_i + 301)).to be false

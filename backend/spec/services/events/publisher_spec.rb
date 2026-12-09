@@ -4,7 +4,8 @@ RSpec.describe Events::Publisher, type: :model do
   let(:application) { create(:application) }
 
   def publish(event_type: "order.created", payload: { "a" => 1 }, idempotency_key: nil)
-    described_class.call(application: application, event_type: event_type, payload: payload, idempotency_key: idempotency_key)
+    described_class.call(application: application, event_type: event_type, payload: payload,
+      idempotency_key: idempotency_key)
   end
 
   describe "basic publishing" do
@@ -52,7 +53,8 @@ RSpec.describe Events::Publisher, type: :model do
       other_application = create(:application)
 
       publish(idempotency_key: "shared")
-      result = described_class.call(application: other_application, event_type: "order.created", payload: { "a" => 1 }, idempotency_key: "shared")
+      result = described_class.call(application: other_application, event_type: "order.created", payload: { "a" => 1 },
+        idempotency_key: "shared")
 
       expect(result.replay).to eq(false)
     end

@@ -47,7 +47,8 @@ module Deliveries
         deliveries << { id: delivery_id, application_id: endpoint.application_id, event_id: event_id,
           webhook_endpoint_id: endpoint.id, destination_url: destination, status: status,
           engine_version: 6, original_destination_revision: endpoint.destination_revision, policy_snapshot: @policy,
-          attempts_count: count, automatic_attempts_count: count - replay_count, created_at: created_at, updated_at: final_at,
+          attempts_count: count, automatic_attempts_count: count - replay_count,
+          created_at: created_at, updated_at: final_at,
           failure_generation: replay_count + (status == "failed" ? 1 : 0), first_terminal_failure_at: first_failure,
           last_terminal_failed_at: status == "failed" ? final_at : first_failure,
           last_failure_reason: first_failure ? "permanent_failure" : nil }
@@ -64,7 +65,8 @@ module Deliveries
             origin: replay_id ? "manual_replay" : (number == 1 ? "initial" : "automatic_retry"),
             replay_item_id: replay_id, http_status: success ? 200 : 503, duration_ms: 20 + index % 250,
             outcome: success ? "delivered" : "failed", error_category: success ? nil : "http_error",
-            started_at: observed_at, request_started_at: observed_at, observed_at: observed_at, completed_at: observed_at }
+            started_at: observed_at, request_started_at: observed_at, observed_at: observed_at,
+            completed_at: observed_at }
         end
       end
       Delivery.transaction do
@@ -77,7 +79,8 @@ module Deliveries
 
     def replay(delivery_id, endpoint, number, observed_at, successful)
       confirmation = SecureRandom.uuid
-      { id: SecureRandom.uuid, delivery_id: delivery_id, application_id: endpoint.application_id, workspace_id: @workspace.id,
+      { id: SecureRandom.uuid, delivery_id: delivery_id, application_id: endpoint.application_id,
+        workspace_id: @workspace.id,
         confirmation_id: confirmation, confirmation_digest: Digest::SHA256.hexdigest(confirmation),
         expected_failure_generation: number - 1, expected_endpoint_revision: endpoint.destination_revision,
         destination_change_acknowledged: false, destination_url: endpoint.destination_url,

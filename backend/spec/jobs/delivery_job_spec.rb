@@ -6,7 +6,8 @@ RSpec.describe DeliveryJob do
   let(:endpoint) { create(:webhook_endpoint, application: application, destination_url: "https://safe.example.com/hook") }
   let(:event) { create(:event, application: application) }
   let(:delivery) do
-    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
+    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application,
+      destination_url: endpoint.destination_url)
   end
 
   before do

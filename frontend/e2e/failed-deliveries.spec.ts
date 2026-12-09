@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 
 test('confirms a replay of a persisted failed delivery', async ({ page }) => {
   const timestamp = '2026-12-08T00:00:00Z'
-  const list = (data: unknown[]) => ({ data, meta: { next_cursor: null, limit: 25 } })
+  function list(data: unknown[]) {
+    return { data, meta: { next_cursor: null, limit: 25 } }
+  }
   const failure = {
     id: 'delivery-1',
     application_id: 'app-1',

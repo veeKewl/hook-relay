@@ -31,7 +31,8 @@ RSpec.describe "Phase 6 cursor contract", type: :request do
     page = response.parsed_body
     cursor = page.dig("meta", "next_cursor")
     get "/api/v3/deliveries", params: { limit: 2, cursor: cursor }, headers: headers
-    expect(page.fetch("data").pluck("id") + response.parsed_body.fetch("data").pluck("id")).to eq(rows.map(&:id).sort.reverse)
+    ids = page.fetch("data").pluck("id") + response.parsed_body.fetch("data").pluck("id")
+    expect(ids).to eq(rows.map(&:id).sort.reverse)
 
     get "/api/v3/deliveries", params: { limit: 2, cursor: cursor, application_id: application.id }, headers: headers
     expect(response).to have_http_status(:unprocessable_content)

@@ -67,6 +67,10 @@ maintainable as features are added incrementally.
 
 ## Dependency management
 
+- Keep tooling installs and configuration scoped to HookRelay. Use the
+  frontend's local `node_modules` and the backend's local Bundler path
+  (`backend/.bundle/gems`). Do not install tooling globally or change
+  user-wide or system-wide settings for this repository.
 - Prefer stable, actively maintained, open-source dependencies that do not
   require a paid subscription.
 - Avoid prerelease, beta, or experimental package versions.

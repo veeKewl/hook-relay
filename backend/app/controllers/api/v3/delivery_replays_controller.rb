@@ -23,11 +23,12 @@ module Api
       def create
         body = request.request_parameters
         confirmation = Deliveries::ReplayConfirmation.new(Current.workspace)
-        ids = confirmation.register(*body.values_at("confirmation_id", "confirmation_token", "acknowledged_destination_change_ids"))
+        ids = confirmation.register(*body.values_at("confirmation_id", "confirmation_token",
+          "acknowledged_destination_change_ids"))
         items = Deliveries::ReplayAdmission.new(Current.workspace).call(ids)
         status = items.any? { |item| item.admission_status == "accepted" } ? :accepted : :ok
-        render json: { data: { confirmation_id: body["confirmation_id"], items: items.map { |item| Deliveries::HistoryQuery.receipt(item, execution: false) } } },
-          status:
+        receipts = items.map { |item| Deliveries::HistoryQuery.receipt(item, execution: false) }
+        render json: { data: { confirmation_id: body["confirmation_id"], items: receipts } }, status:
       end
     end
   end

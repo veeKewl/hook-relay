@@ -31,7 +31,7 @@ export function RetryPolicyEditor({
   })
   const save = useMutation({
     mutationFn: (values: RetryPolicy | null) => saveRetryPolicy(application, id, values),
-    onSuccess: (data) => {
+    onSuccess(data) {
       queryClient.setQueryData(queryKey, data)
       if (application)
         void queryClient.invalidateQueries({ queryKey: ['retry-policy', false] })
@@ -127,7 +127,7 @@ export function RetryPolicyEditor({
                 size="sm"
                 variant="outline"
                 disabled={disabled || save.isPending}
-                onClick={() => {
+                onClick={function restoreInheritance() {
                   setFormError('')
                   save.mutate(null)
                 }}

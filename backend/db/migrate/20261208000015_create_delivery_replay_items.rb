@@ -18,8 +18,10 @@ class CreateDeliveryReplayItems < ActiveRecord::Migration[8.1]
       t.datetime :accepted_at
 
       t.index [ :delivery_id, :id ], unique: true
-      t.index [ :workspace_id, :confirmation_id, :delivery_id ], unique: true, name: :delivery_replays_confirmation_selection
-      t.index [ :delivery_id, :expected_failure_generation ], unique: true, where: "accepted_at IS NOT NULL", name: :delivery_replays_accepted_failure
+      t.index [ :workspace_id, :confirmation_id, :delivery_id ], unique: true,
+        name: :delivery_replays_confirmation_selection
+      t.index [ :delivery_id, :expected_failure_generation ], unique: true, where: "accepted_at IS NOT NULL",
+        name: :delivery_replays_accepted_failure
       t.index [ :workspace_id, :accepted_at ], where: "accepted_at IS NOT NULL"
       t.index [ :delivery_id, :accepted_at ], where: "accepted_at IS NOT NULL"
       t.index [ :delivery_id, :result_at, :id ], where: "result_at IS NOT NULL"

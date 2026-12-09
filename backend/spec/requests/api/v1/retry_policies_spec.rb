@@ -12,7 +12,8 @@ RSpec.describe "Retry policy settings", type: :request do
     put app_path, params: { policy: policy }, headers:, as: :json
     expect(response).to have_http_status(:ok)
     get endpoint_path, headers: headers
-    expect(response.parsed_body.fetch("data")).to include("source" => "application", "effective_policy" => policy.stringify_keys)
+    expect(response.parsed_body.fetch("data")).to include("source" => "application",
+      "effective_policy" => policy.stringify_keys)
     put endpoint_path, params: { override: policy.merge(enabled: false) }, headers:, as: :json
     expect(response.parsed_body.dig("data", "source")).to eq("endpoint")
     put endpoint_path, params: { override: nil }, headers:, as: :json

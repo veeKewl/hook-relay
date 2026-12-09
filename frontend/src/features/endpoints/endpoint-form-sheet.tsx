@@ -181,7 +181,7 @@ export function EndpointFormSheet({
                   name="event_types"
                   render={({ field }) => (
                     <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
-                      {availableEventTypes.map((type) => {
+                      {availableEventTypes.map(function renderEventType(type) {
                         const checked = field.value.includes(type)
                         return (
                           <label key={type} className="flex items-center gap-2 text-sm">

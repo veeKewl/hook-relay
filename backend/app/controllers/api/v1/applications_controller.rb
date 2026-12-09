@@ -56,7 +56,8 @@ module Api
         result = application.archive!
 
         if result == :already_archived
-          render json: { data: serialize(application), error: { code: "already_archived", message: "Already archived" } }
+          render json: { data: serialize(application),
+            error: { code: "already_archived", message: "Already archived" } }
         else
           render json: { data: serialize(application) }
         end

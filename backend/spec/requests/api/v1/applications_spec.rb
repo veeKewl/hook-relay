@@ -300,7 +300,8 @@ RSpec.describe "Api::V1::Applications", type: :request do
             headers: headers, as: :json
 
       expect(response).to have_http_status(:ok)
-      expect(JSON.parse(response.body)["data"]["supported_event_types"]).to contain_exactly("order.created", "payment.succeeded")
+      expect(JSON.parse(response.body)["data"]["supported_event_types"]).to contain_exactly("order.created",
+        "payment.succeeded")
     end
 
     it "can be reverted to null (full catalog) via PATCH" do

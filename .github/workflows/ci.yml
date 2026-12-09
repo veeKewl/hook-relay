@@ -121,14 +121,14 @@ jobs:
           working-directory: backend
           bundler-cache: true
 
+      - name: RuboCop
+        run: bundle exec rubocop
+
       - name: Prepare database
         run: bin/rails db:prepare
 
       - name: RSpec
         run: bundle exec rspec
-
-      - name: RuboCop
-        run: bundle exec rubocop
 
       - name: Brakeman
         run: bundle exec brakeman -q

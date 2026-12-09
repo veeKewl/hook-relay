@@ -10,7 +10,7 @@ import type { ReportFilters } from '@/lib/api/failed-deliveries'
 
 const dateRange = z
   .object({ start: z.iso.date(), end: z.iso.date() })
-  .refine(({ start, end }) => {
+  .refine(function isWithinDateRange({ start, end }) {
     const days = (Date.parse(end) - Date.parse(start)) / 86400000
     return days >= 0 && days < 90
   }, 'Choose up to 90 UTC calendar days.')

@@ -28,7 +28,7 @@ export function useDelivery(id: string | undefined) {
     queryKey: ['delivery', id],
     queryFn: () => getDelivery(id as string),
     enabled: Boolean(id),
-    refetchInterval: (query) => {
+    refetchInterval(query) {
       const d = query.state.data as Delivery | undefined
       return d && (d.status === 'pending' || d.status === 'retrying') ? 1000 : false
     },
@@ -39,7 +39,7 @@ export function useReplayDelivery() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => replayDelivery(id),
-    onSuccess: (_data, id) => {
+    onSuccess(_data, id) {
       queryClient.invalidateQueries({ queryKey: ['deliveries'] })
       queryClient.invalidateQueries({ queryKey: ['delivery', id] })
     },

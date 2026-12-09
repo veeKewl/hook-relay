@@ -18,7 +18,7 @@ export function usePublishEvent() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: PublishEventInput) => publishEvent(input),
-    onSuccess: () => {
+    onSuccess() {
       queryClient.invalidateQueries({ queryKey: ['events'] })
       queryClient.invalidateQueries({ queryKey: deliveriesKey() })
     },

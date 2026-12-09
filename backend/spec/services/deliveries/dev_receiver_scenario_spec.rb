@@ -21,7 +21,8 @@ RSpec.describe "Development receiver scenarios" do
 
   it "rejects invalid scenario entries and caps redacted captures" do
     scenario = ResponseScenario.new
-    expect { scenario.configure([ { "status" => 429, "retry_after" => "8\nnot-a-header" } ]) }.to raise_error(ArgumentError)
+    expect {
+      scenario.configure([ { "status" => 429, "retry_after" => "8\nnot-a-header" } ]) }.to raise_error(ArgumentError)
     102.times do
       scenario.record(headers: { "x-hookrelay-signature" => "sensitive" }, verified: true)
     end

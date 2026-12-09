@@ -9,7 +9,8 @@ class ValidateReliableDeliveryConstraints < ActiveRecord::Migration[8.1]
 
     validate_check_constraint :applications, name: :applications_retry_policy
     validate_check_constraint :webhook_endpoints, name: :webhook_endpoints_retry_policy
-    %i[deliveries_valid_status deliveries_valid_attempt_count deliveries_retry_snapshot deliveries_work_kind].each do |name|
+    %i[deliveries_valid_status deliveries_valid_attempt_count deliveries_retry_snapshot
+      deliveries_work_kind].each do |name|
       validate_check_constraint :deliveries, name: name
     end
     validate_check_constraint :delivery_attempts, name: :delivery_attempts_reliable_origin

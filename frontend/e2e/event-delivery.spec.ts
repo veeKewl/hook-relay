@@ -23,13 +23,17 @@ test('publishes an event and refreshes the recorded delivery outcome', async ({
   const submittedBodies: (string | null)[] = []
   let published = false
   let deliveryReads = 0
-  const summarizeEvent = () => ({
-    ...event,
-    deliveries: [
-      { id: 'delivery-1', webhook_endpoint_id: 'endpoint-1', status: 'pending' },
-    ],
-  })
-  const list = (data: unknown[]) => ({ data, meta: { next_cursor: null, limit: 25 } })
+  function summarizeEvent() {
+    return {
+      ...event,
+      deliveries: [
+        { id: 'delivery-1', webhook_endpoint_id: 'endpoint-1', status: 'pending' },
+      ],
+    }
+  }
+  function list(data: unknown[]) {
+    return { data, meta: { next_cursor: null, limit: 25 } }
+  }
 
   await page.route('**/api/v1/applications**', async (route) => {
     if (route.request().method() === 'POST') {

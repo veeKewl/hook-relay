@@ -17,8 +17,9 @@ import {
   type UpdateApplicationPayload,
 } from '@/lib/api/applications'
 
-const applicationsKey = (filters: Omit<ListApplicationsParams, 'cursor'>) =>
-  ['real-applications', filters] as const
+function applicationsKey(filters: Omit<ListApplicationsParams, 'cursor'>) {
+  return ['real-applications', filters] as const
+}
 
 export function useApplicationsList(
   filters: Omit<ListApplicationsParams, 'cursor' | 'limit'> = {},

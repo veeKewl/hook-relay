@@ -34,6 +34,7 @@ RSpec.describe Deliveries::Signer do
   it "fails verification for a timestamp older than the 300-second tolerance" do
     old_timestamp = Time.now.to_i - 301
     signature = described_class.sign(secret: secret, timestamp: old_timestamp, raw_body: raw_body)
-    expect(reference_verify(secret: secret, timestamp: old_timestamp, raw_body: raw_body, signature: signature)).to eq(false)
+    expect(reference_verify(secret: secret, timestamp: old_timestamp, raw_body: raw_body,
+      signature: signature)).to eq(false)
   end
 end

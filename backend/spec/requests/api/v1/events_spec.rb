@@ -32,7 +32,8 @@ RSpec.describe "Api::V1::Events (workspace-scoped read)", type: :request do
       expect(response).to have_http_status(:ok)
       body = response.parsed_body.fetch("data")
       expect(body.fetch("payload")).to be_a(Hash)
-      expect(body.fetch("payload_json")).to include("0.123456789012345678901", "0.123456789012345678902", "9007199254740993")
+      expect(body.fetch("payload_json")).to include("0.123456789012345678901", "0.123456789012345678902",
+        "9007199254740993")
     end
 
     it "embeds a deliveries summary, explicitly empty when there are none" do

@@ -41,10 +41,12 @@ class ExpandReliableDeliveryState < ActiveRecord::Migration[8.1]
     remove_check_constraint :deliveries, name: :deliveries_valid_attempt_count
     add_check_constraint :deliveries, "status IN ('pending', 'processing', 'scheduled', 'delivered', 'failed')",
       name: :deliveries_valid_status, validate: false
-    add_check_constraint :deliveries, "attempts_count >= 0 AND automatic_attempts_count BETWEEN 0 AND 10 AND automatic_attempts_count <= attempts_count",
+    add_check_constraint :deliveries, "attempts_count >= 0 AND automatic_attempts_count BETWEEN 0 AND 10 AND " \
+      "automatic_attempts_count <= attempts_count",
       name: :deliveries_valid_attempt_count, validate: false
 
-    range = "max_attempts BETWEEN 1 AND 10 AND initial_delay_seconds >= 1 AND max_delay_seconds BETWEEN initial_delay_seconds AND 86400"
+    range = "max_attempts BETWEEN 1 AND 10 AND initial_delay_seconds >= 1 AND max_delay_seconds BETWEEN " \
+      "initial_delay_seconds AND 86400"
     add_check_constraint :applications, range, name: :applications_retry_policy, validate: false
     add_check_constraint :webhook_endpoints, <<~SQL.squish, name: :webhook_endpoints_retry_policy, validate: false
       destination_revision >= 0 AND (
@@ -82,7 +84,8 @@ class ExpandReliableDeliveryState < ActiveRecord::Migration[8.1]
   end
 
   def down
-    if select_value("SELECT EXISTS (SELECT 1 FROM deliveries WHERE engine_version = 6 OR attempts_count > 2 OR status = 'scheduled')")
+    if select_value("SELECT EXISTS (SELECT 1 FROM deliveries WHERE engine_version = 6 OR attempts_count > 2 OR " \
+      "status = 'scheduled')")
       raise ActiveRecord::IrreversibleMigration, "Phase 6 delivery history cannot be represented by the Phase 5 schema"
     end
 
@@ -92,15 +95,19 @@ class ExpandReliableDeliveryState < ActiveRecord::Migration[8.1]
     remove_check_constraint :deliveries, name: :deliveries_work_kind
     remove_check_constraint :deliveries, name: :deliveries_valid_attempt_count
     remove_check_constraint :deliveries, name: :deliveries_valid_status
-    add_check_constraint :deliveries, "status IN ('pending', 'processing', 'delivered', 'failed')", name: :deliveries_valid_status
+    add_check_constraint :deliveries, "status IN ('pending', 'processing', 'delivered', 'failed')",
+      name: :deliveries_valid_status
     add_check_constraint :deliveries, "attempts_count BETWEEN 0 AND 2", name: :deliveries_valid_attempt_count
     remove_check_constraint :webhook_endpoints, name: :webhook_endpoints_retry_policy
     remove_check_constraint :applications, name: :applications_retry_policy
     remove_columns :delivery_attempts, :origin, :interruption_recovery, :observed_at, :scheduled_retry_at
-    remove_columns :deliveries, :engine_version, :original_destination_revision, :first_terminal_failure_at, :policy_snapshot,
-      :work_kind, :work_generation, :work_due_at, :automatic_attempts_count, :interruption_recovery_used, :processing_expires_at,
-      :recovery_eligible_at, :failure_generation, :last_terminal_failed_at, :last_failure_reason, :unresolved_send_attempt_id
-    remove_columns :webhook_endpoints, :retries_enabled, :max_attempts, :initial_delay_seconds, :max_delay_seconds, :destination_revision
+    remove_columns :deliveries,
+      :engine_version, :original_destination_revision, :first_terminal_failure_at, :policy_snapshot,
+      :work_kind, :work_generation, :work_due_at, :automatic_attempts_count, :interruption_recovery_used,
+      :processing_expires_at, :recovery_eligible_at, :failure_generation, :last_terminal_failed_at,
+      :last_failure_reason, :unresolved_send_attempt_id
+    remove_columns :webhook_endpoints, :retries_enabled, :max_attempts, :initial_delay_seconds, :max_delay_seconds,
+      :destination_revision
     remove_columns :applications, :retries_enabled, :max_attempts, :initial_delay_seconds, :max_delay_seconds
   end
 end

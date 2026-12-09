@@ -1,6 +1,18 @@
 # Omakase Ruby styling for Rails
 inherit_gem: { rubocop-rails-omakase: rubocop.yml }
 
+AllCops:
+  CacheRootDirectory: tmp
+
+Layout/LineLength:
+  Enabled: true
+  Max: 120
+  SplitStrings: true
+
+Style/For:
+  Enabled: true
+  EnforcedStyle: each
+
 # Overwrite or add rules to create your own house style
 #
 # # Use `[a, [b, c]]` not `[ a, [ b, c ] ]`

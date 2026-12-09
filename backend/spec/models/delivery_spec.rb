@@ -14,7 +14,8 @@ RSpec.describe Delivery, type: :model do
 
   it "enforces a unique (event_id, webhook_endpoint_id) pair at the DB level" do
     build_delivery
-    duplicate = Delivery.new(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
+    duplicate = Delivery.new(event: event, webhook_endpoint: endpoint, application: application,
+      destination_url: endpoint.destination_url)
 
     expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
   end
@@ -46,7 +47,8 @@ RSpec.describe Delivery, type: :model do
     it "re-claims a stale processing row with attempts_count 1, closing the dangling attempt as interrupted" do
       delivery = build_delivery(status: "processing", attempts_count: 1,
                                  last_attempt_started_at: 40.seconds.ago)
-      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: 40.seconds.ago)
+      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 1,
+        destination_url: delivery.destination_url, started_at: 40.seconds.ago)
       delivery.update!(current_attempt_id: attempt.id)
 
       attempt_id = Delivery.claim(delivery.id)
@@ -71,7 +73,8 @@ RSpec.describe Delivery, type: :model do
     it "marks a stale, exhausted processing delivery failed and closes its open attempt" do
       delivery = build_delivery(status: "processing", attempts_count: 2,
                                  last_attempt_started_at: 1.hour.ago)
-      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2,
+        destination_url: delivery.destination_url, started_at: 1.hour.ago)
       delivery.update!(current_attempt_id: attempt.id)
 
       Delivery.expire_processing(delivery.id)
@@ -92,12 +95,14 @@ RSpec.describe Delivery, type: :model do
     it "never lets a late real completion overwrite a delivery already force-failed" do
       delivery = build_delivery(status: "processing", attempts_count: 2,
                                  last_attempt_started_at: 1.hour.ago)
-      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2, destination_url: delivery.destination_url, started_at: 1.hour.ago)
+      attempt = DeliveryAttempt.create!(delivery: delivery, attempt_number: 2,
+        destination_url: delivery.destination_url, started_at: 1.hour.ago)
       delivery.update!(current_attempt_id: attempt.id)
 
       Delivery.expire_processing(delivery.id)
       # The "real" worker, unaware it was already force-failed, now tries to complete normally.
-      Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt.id, outcome: "delivered", http_status: 200)
+      Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt.id, outcome: "delivered",
+        http_status: 200)
 
       expect(delivery.reload.status).to eq("failed")
     end
@@ -126,7 +131,8 @@ RSpec.describe Delivery, type: :model do
     expect(Delivery.claim(delivery.id)).to be_nil
     delivery.update_columns(last_attempt_started_at: 100.seconds.ago)
     Delivery.expire_processing(delivery.id)
-    expect(Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt_id, outcome: "delivered")).to be false
+    expect(Delivery.complete_attempt(delivery_id: delivery.id, attempt_id: attempt_id,
+      outcome: "delivered")).to be false
     expect(delivery.reload.status).to eq("failed")
     expect(delivery.attempts.sole.error_category).to eq("interrupted")
   end

@@ -37,7 +37,7 @@ export function saveValue<T>(key: string, value: T): void {
 }
 
 export function clearAll(): void {
-  Object.keys(localStorage)
-    .filter((k) => k.startsWith(PREFIX))
-    .forEach((k) => localStorage.removeItem(k))
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(PREFIX)) localStorage.removeItem(key)
+  }
 }

@@ -59,7 +59,8 @@ class Delivery < ApplicationRecord
   # This check never grants a new send. The transport invokes it again before POST.
   def self.send_allowed?(delivery_id, attempt_id)
     with_connection(prevent_permanent_checkout: true) do
-      joins("INNER JOIN delivery_attempts AS active_attempt ON active_attempt.id = deliveries.current_attempt_id AND active_attempt.delivery_id = deliveries.id")
+      joins("INNER JOIN delivery_attempts AS active_attempt ON active_attempt.id = deliveries.current_attempt_id AND " \
+        "active_attempt.delivery_id = deliveries.id")
         .where(id: delivery_id, status: "processing", current_attempt_id: attempt_id)
         .where("active_attempt.send_authorized_at IS NOT NULL AND active_attempt.completed_at IS NULL")
         .where("last_attempt_started_at > clock_timestamp() - (? * INTERVAL '1 second')", STALENESS_THRESHOLD.to_i)

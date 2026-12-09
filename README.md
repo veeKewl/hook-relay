@@ -105,6 +105,7 @@ pnpm dev
 
 # Backend (requires local Postgres and Redis, or forward Dockerized ones)
 cd backend
+bundle config set --local path .bundle/gems
 bundle install
 bin/rails db:prepare
 bin/rails server
@@ -120,9 +121,22 @@ bin/rails server
 | `make logs` | Tail logs for all services |
 | `make test` | Run frontend and backend test suites |
 | `make lint` | Run frontend and backend linters/static analysis |
+| `make lint-frontend` | Run ESLint and check Prettier formatting |
+| `make lint-backend` | Run RuboCop and Brakeman |
+| `make rubocop` | Run RuboCop with the Rails Omakase rules |
 | `make migrate` | Run database migrations inside the backend container |
 
 ## Testing and linting
+
+`make setup` installs the host backend bundle, including RuboCop, into
+`backend/.bundle/gems`. For native setup, use the Bundler commands above.
+
+ESLint requires named declarations for standalone functions and named
+callbacks for multi-statement frontend app logic. Use `for...of` for
+iteration with side effects. Both linters enforce a 120-character code limit
+with exceptions for constructs such as frontend strings and Ruby heredocs.
+Prettier wraps frontend code at around 90 characters, and RuboCop enforces
+`.each` over Ruby's `for` loops.
 
 **Frontend** (from `frontend/`):
 

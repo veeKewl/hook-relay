@@ -18,8 +18,9 @@ import {
 } from '@/lib/api/endpoints'
 import { getEventTypes } from '@/lib/api/event-types'
 
-const endpointsKey = (filters: Omit<ListEndpointsParams, 'cursor'>) =>
-  ['real-endpoints', filters] as const
+function endpointsKey(filters: Omit<ListEndpointsParams, 'cursor'>) {
+  return ['real-endpoints', filters] as const
+}
 
 function invalidateEndpoints(
   queryClient: ReturnType<typeof useQueryClient>,

@@ -74,7 +74,7 @@ export function DeliveriesPage() {
         <ApplicationSwitcher
           applications={applications}
           value={applicationFilter}
-          onChange={(id) => {
+          onChange={function changeApplication(id) {
             setOpenDeliveryId(null)
             setSelectedApplicationId(id)
           }}

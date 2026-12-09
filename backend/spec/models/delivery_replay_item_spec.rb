@@ -4,7 +4,8 @@ RSpec.describe "Replay receipt constraints", type: :model do
   def receipt_for(delivery)
     now = Time.current
     {
-      delivery_id: delivery.id, application_id: delivery.application_id, workspace_id: delivery.application.workspace_id,
+      delivery_id: delivery.id, application_id: delivery.application_id,
+      workspace_id: delivery.application.workspace_id,
       confirmation_id: SecureRandom.uuid, confirmation_digest: "fixture-digest", expected_failure_generation: 1,
       expected_endpoint_revision: 0, destination_change_acknowledged: false,
       admission_status: "accepted", accepted_at: now, result_at: now,

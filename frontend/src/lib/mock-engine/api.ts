@@ -95,7 +95,7 @@ export async function updateEndpoint(
   const parsed = createEndpointSchema.parse(input)
   await latency()
   let updated: Endpoint | undefined
-  const next = store.endpoints.map((e) => {
+  const next = store.endpoints.map(function updateMatchingEndpoint(e) {
     if (e.id !== id) return e
     updated = { ...e, ...parsed }
     return updated
@@ -153,7 +153,9 @@ export async function publishEvent(
   }))
 
   store.setDeliveries([...deliveries, ...store.deliveries])
-  deliveries.forEach((d) => scheduleDelivery(d.id))
+  for (const delivery of deliveries) {
+    scheduleDelivery(delivery.id)
+  }
 
   return { event, deliveries }
 }

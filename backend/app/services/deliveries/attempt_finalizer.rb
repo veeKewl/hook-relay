@@ -38,7 +38,8 @@ module Deliveries
           end
           fail_delivery!(delivery, now, reason)
         end
-        Dispatcher.log(delivery, outcome: result.outcome, error_category: attempt.error_category, origin: attempt.origin)
+        Dispatcher.log(delivery, outcome: result.outcome, error_category: attempt.error_category,
+          origin: attempt.origin)
       end
     end
 
@@ -71,7 +72,8 @@ module Deliveries
         if attempt.completed_at
           record_late_closure!(delivery, attempt, now)
         elsif attempt.send_authorized_at && delivery.current_attempt_id == attempt.id && delivery.status == "processing"
-          attempt.update!(transport_closed_at: attempt.transport_closed_at || now, request_started_at: request_started_at)
+          attempt.update!(transport_closed_at: attempt.transport_closed_at || now,
+            request_started_at: request_started_at)
         end
       end
     end

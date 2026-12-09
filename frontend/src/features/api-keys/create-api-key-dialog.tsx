@@ -62,7 +62,7 @@ export function CreateApiKeyDialog({ applicationId }: { applicationId: string })
             </div>
             <DialogFooter>
               <Button
-                onClick={() => {
+                onClick={function closeWithSuccess() {
                   toast.success('API key ready to use.')
                   handleOpenChange(false)
                 }}

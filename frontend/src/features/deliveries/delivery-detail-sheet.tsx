@@ -37,11 +37,16 @@ export function DeliveryDetailSheet({
     historyId === deliveryId ? (historyId ?? undefined) : undefined,
   )
 
-  useEffect(() => {
-    if (!deliveryId) return
-    void queryClient.invalidateQueries({ queryKey: ['real-attempts', deliveryId] })
-    void queryClient.invalidateQueries({ queryKey: ['real-replay-history', deliveryId] })
-  }, [deliveryId, delivery?.updated_at, delivery?.status, queryClient])
+  useEffect(
+    function resetDeliveryState() {
+      if (!deliveryId) return
+      void queryClient.invalidateQueries({ queryKey: ['real-attempts', deliveryId] })
+      void queryClient.invalidateQueries({
+        queryKey: ['real-replay-history', deliveryId],
+      })
+    },
+    [deliveryId, delivery?.updated_at, delivery?.status, queryClient],
+  )
 
   return (
     <Sheet open={deliveryId !== null} onOpenChange={onOpenChange}>

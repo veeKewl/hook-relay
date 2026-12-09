@@ -25,7 +25,8 @@ RSpec.describe WebhookEndpoint, type: :model do
     end
 
     it "rejects a non-HTTPS destination_url" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "http://example.com/hook")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "http://example.com/hook")).not_to be_valid
     end
 
     it "rejects a malformed destination_url" do
@@ -33,7 +34,8 @@ RSpec.describe WebhookEndpoint, type: :model do
     end
 
     it "rejects a literal loopback IPv4 address" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://127.0.0.1/hook")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://127.0.0.1/hook")).not_to be_valid
     end
 
     it "rejects a literal loopback IPv6 address" do
@@ -41,23 +43,28 @@ RSpec.describe WebhookEndpoint, type: :model do
     end
 
     it "rejects a literal private-range IPv4 address" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://10.0.0.5/hook")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://10.0.0.5/hook")).not_to be_valid
     end
 
     it "rejects the cloud-metadata link-local address" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://169.254.169.254/latest/meta-data")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://169.254.169.254/latest/meta-data")).not_to be_valid
     end
 
     it "rejects localhost by hostname" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://localhost/hook")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://localhost/hook")).not_to be_valid
     end
 
     it "rejects the metadata.google.internal hostname" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://metadata.google.internal/hook")).not_to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://metadata.google.internal/hook")).not_to be_valid
     end
 
     it "accepts a normal public HTTPS destination" do
-      expect(build(:webhook_endpoint, application: application, destination_url: "https://example.com/hooks/test")).to be_valid
+      expect(build(:webhook_endpoint, application: application,
+        destination_url: "https://example.com/hooks/test")).to be_valid
     end
 
     it "defaults status to active" do

@@ -24,7 +24,8 @@ module Events
         raise Error.new(:validation_failed, "A string type and a JSON object for data are required", 422)
       end
 
-      if key && (key.bytesize > 255 || !key.dup.force_encoding(Encoding::UTF_8).valid_encoding? || key.b.strip.empty? || key.b.match?(/[\x00-\x1f\x7f]/n))
+      if key && (key.bytesize > 255 || !key.dup.force_encoding(Encoding::UTF_8).valid_encoding? ||
+          key.b.strip.empty? || key.b.match?(/[\x00-\x1f\x7f]/n))
         raise Error.new(:validation_failed, "Idempotency-Key must be 1–255 bytes without control characters", 422)
       end
 

@@ -17,7 +17,8 @@ RSpec.describe Deliveries::ReplayAdmission do
 
     expect(confirmation.register(*inputs)).to eq(ids)
     results = described_class.new(workspace).call(ids)
-    expect(results.first).to have_attributes(id: admitted.id, accepted_at: admitted.accepted_at, admission_status: "accepted")
+    expect(results.first).to have_attributes(id: admitted.id, accepted_at: admitted.accepted_at,
+      admission_status: "accepted")
     expect(results.last).to have_attributes(admission_status: "refused", refusal_reason: "endpoint_inactive")
     expect(DeliveryReplayItem.where(workspace:).where.not(accepted_at: nil).count).to eq(1)
   end

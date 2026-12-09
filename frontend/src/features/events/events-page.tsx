@@ -41,13 +41,16 @@ export function EventsPage() {
     [eventsPages],
   )
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return events
-    const q = search.trim().toLowerCase()
-    return events.filter(
-      (e) => e.event_type.toLowerCase().includes(q) || e.id.toLowerCase().includes(q),
-    )
-  }, [events, search])
+  const filtered = useMemo(
+    function filterEvents() {
+      if (!search.trim()) return events
+      const q = search.trim().toLowerCase()
+      return events.filter(
+        (e) => e.event_type.toLowerCase().includes(q) || e.id.toLowerCase().includes(q),
+      )
+    },
+    [events, search],
+  )
 
   return (
     <div className="pb-12">

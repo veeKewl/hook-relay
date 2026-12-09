@@ -18,7 +18,8 @@ RSpec.describe "Delivery metrics", type: :request do
     expect(response.parsed_body.dig("data", "daily").length).to eq(14)
 
     get "/api/v3/delivery_metrics/endpoints", headers: headers
-    expect(response.parsed_body.fetch("data").pluck("webhook_endpoint_id")).to match_array([ delivered.webhook_endpoint_id, failed.webhook_endpoint_id ])
+    expect(response.parsed_body.fetch("data").pluck("webhook_endpoint_id")).to match_array([
+      delivered.webhook_endpoint_id, failed.webhook_endpoint_id ])
   end
 
   it "rejects a foreign explicit filter and malformed date bounds" do

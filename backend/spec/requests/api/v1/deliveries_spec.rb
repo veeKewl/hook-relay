@@ -10,8 +10,10 @@ RSpec.describe "Api::V1::Deliveries", type: :request do
   let(:headers) { workspace_auth_headers(workspace) }
 
   let!(:delivery) do
-    d = Delivery.create!(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
-    DeliveryAttempt.create!(delivery: d, attempt_number: 1, destination_url: d.destination_url, started_at: 1.minute.ago,
+    d = Delivery.create!(event: event, webhook_endpoint: endpoint, application: application,
+      destination_url: endpoint.destination_url)
+    DeliveryAttempt.create!(delivery: d, attempt_number: 1, destination_url: d.destination_url,
+      started_at: 1.minute.ago,
                              completed_at: Time.current, outcome: "delivered", http_status: 200, duration_ms: 42,
                              response_excerpt: "{}")
     d.update!(status: "delivered", attempts_count: 1)
@@ -47,7 +49,8 @@ RSpec.describe "Api::V1::Deliveries", type: :request do
       other_app = create(:application, workspace: other_workspace)
       other_endpoint = create(:webhook_endpoint, application: other_app)
       other_event = create(:event, application: other_app)
-      other_delivery = Delivery.create!(event: other_event, webhook_endpoint: other_endpoint, application: other_app, destination_url: other_endpoint.destination_url)
+      other_delivery = Delivery.create!(event: other_event, webhook_endpoint: other_endpoint, application: other_app,
+        destination_url: other_endpoint.destination_url)
 
       get "/api/v1/deliveries/#{other_delivery.id}", headers: headers
       expect(response).to have_http_status(:not_found)

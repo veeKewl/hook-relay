@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createApiKey, listApiKeys, revokeApiKey } from '@/lib/api/application-api-keys'
 
-const apiKeysKey = (applicationId: string) => ['real-api-keys', applicationId] as const
+function apiKeysKey(applicationId: string) {
+  return ['real-api-keys', applicationId] as const
+}
 
 export function useApiKeys(applicationId: string | undefined) {
   return useQuery({

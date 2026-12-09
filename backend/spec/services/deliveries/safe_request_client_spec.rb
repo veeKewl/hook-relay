@@ -49,7 +49,8 @@ RSpec.describe Deliveries::SafeRequestClient do
     end
 
     it "records a 3xx response as its own outcome, never following it" do
-      stub_request(:post, "https://safe.example.com/hook").to_return(status: 302, headers: { "Location" => "https://other.example.com/" })
+      stub_request(:post, "https://safe.example.com/hook").to_return(status: 302,
+        headers: { "Location" => "https://other.example.com/" })
 
       result = call("https://safe.example.com/hook")
 
@@ -194,7 +195,8 @@ RSpec.describe Deliveries::SafeRequestClient do
       end
     end
 
-    result = described_class.call(url: "https://safe.example.com/hook", headers: headers, body: body, resolver: resolver)
+    result = described_class.call(url: "https://safe.example.com/hook", headers: headers, body: body,
+      resolver: resolver)
     expect(result).to have_attributes(error_category: "timeout", duration_ms: 8000)
   end
   it "captures a bounded Retry-After on a retryable status without retaining response content" do
@@ -208,11 +210,13 @@ RSpec.describe Deliveries::SafeRequestClient do
   it "distinguishes temporary resolver timeouts from negative results" do
     resolver = instance_double(Resolv)
     allow(resolver).to receive(:getaddresses).and_raise(Resolv::ResolvTimeout)
-    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body, resolver: resolver)
+    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body,
+      resolver: resolver)
     expect(result).to have_attributes(error_category: "transient_dns", transient: true)
 
     allow(resolver).to receive(:getaddresses).and_return([])
-    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body, resolver: resolver)
+    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body,
+      resolver: resolver)
     expect(result.error_category).to eq("dns_failure")
     expect(result.transient).not_to be_truthy
   end

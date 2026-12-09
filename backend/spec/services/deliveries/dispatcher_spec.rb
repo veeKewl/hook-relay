@@ -6,7 +6,8 @@ RSpec.describe Deliveries::Dispatcher do
   let(:endpoint) { create(:webhook_endpoint, application: application, destination_url: "https://safe.example.com/hook") }
   let(:event) { create(:event, application: application) }
   let(:delivery) do
-    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
+    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application,
+      destination_url: endpoint.destination_url)
   end
 
   before do
@@ -38,7 +39,8 @@ RSpec.describe Deliveries::Dispatcher do
         req.headers["X-Hookrelay-Signature-Version"] == "v1" &&
         JSON.parse(req.body).fetch("event_id") == event.id &&
         req.headers["X-Hookrelay-Signature"] == Deliveries::Signer.sign(
-          secret: endpoint.usable_signing_secret, timestamp: req.headers.fetch("X-Hookrelay-Timestamp"), raw_body: req.body
+          secret: endpoint.usable_signing_secret, timestamp: req.headers.fetch("X-Hookrelay-Timestamp"),
+          raw_body: req.body
         )
     }).to have_been_made
   end

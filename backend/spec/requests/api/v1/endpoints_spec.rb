@@ -46,7 +46,8 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
 
       expect(response).to have_http_status(:created)
       body = JSON.parse(response.body)["data"]
-      expect(body["subscribed_event_types"].map { |s| s["event_type"] }).to contain_exactly("order.created", "order.updated")
+      expect(body["subscribed_event_types"].map { |s|
+        s["event_type"] }).to contain_exactly("order.created", "order.updated")
       expect(body["subscribed_event_types"]).to all(have_key("id"))
     end
 
@@ -61,7 +62,9 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
 
     it "rejects an unsafe destination URL and creates nothing" do
       post "/api/v1/endpoints",
-           params: { application_id: application.id, name: "Bad", destination_url: "http://169.254.169.254/latest/meta-data" },
+           params: {
+             application_id: application.id, name: "Bad", destination_url: "http://169.254.169.254/latest/meta-data"
+           },
            headers: headers, as: :json
 
       expect(response).to have_http_status(:unprocessable_content)
@@ -74,7 +77,9 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
       allow(Rails.env).to receive(:development?).and_return(true)
 
       post "/api/v1/endpoints",
-           params: { application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/" },
+           params: {
+             application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/"
+           },
            headers: headers, as: :json
 
       expect(response).to have_http_status(:created)
@@ -88,7 +93,9 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
       allow(Rails.env).to receive(:development?).and_return(false)
 
       post "/api/v1/endpoints",
-           params: { application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/" },
+           params: {
+             application_id: application.id, name: "Dev Receiver", destination_url: "http://dev-webhook-receiver:4567/"
+           },
            headers: headers, as: :json
 
       expect(response).to have_http_status(:unprocessable_content)
@@ -324,7 +331,8 @@ RSpec.describe "Api::V1::Endpoints", type: :request do
     [ Rails.logger, ActiveRecord::Base.logger ].uniq.each { |logger| logger.broadcast_to(capture) }
 
     post "/api/v1/endpoints",
-      params: { application_id: application.id, name: "Sensitive destination", destination_url: value }, headers: headers, as: :json
+      params: { application_id: application.id, name: "Sensitive destination", destination_url: value },
+      headers: headers, as: :json
     expect(response).to have_http_status(:created)
     expect(response.parsed_body.dig("data", "destination_url")).to eq(value)
 

@@ -21,14 +21,18 @@ module Deliveries
         {
           delivery_id: delivery.id, application_id: delivery.application_id, event_id: delivery.event_id,
           event_type: delivery.event.event_type, webhook_endpoint_id: endpoint.id, endpoint_name: endpoint.name,
-          original_origin: DestinationSafety.origin(delivery.destination_url), target_origin: DestinationSafety.origin(endpoint.destination_url),
+          original_origin: DestinationSafety.origin(delivery.destination_url),
+          target_origin: DestinationSafety.origin(endpoint.destination_url),
           destination_changed: changed, eligibility: { eligible: reason.nil?, reason: Diagnostics.reason(reason) }
         }
       end
 
-      bounds = selected.map { |delivery| [ delivery.id, delivery.failure_generation, delivery.webhook_endpoint.destination_revision ] }
+      bounds = selected.map do |delivery|
+        [ delivery.id, delivery.failure_generation, delivery.webhook_endpoint.destination_revision ]
+      end
       changed = items.select { |entry| entry[:destination_changed] }.pluck(:delivery_id)
-      claims = { "workspace_id" => @workspace.id, "confirmation_id" => confirmation_id, "items" => bounds, "changed" => changed }
+      claims = { "workspace_id" => @workspace.id, "confirmation_id" => confirmation_id, "items" => bounds,
+        "changed" => changed }
       { confirmation_id:, confirmation_token: verifier.generate(claims), items: }
     end
 
@@ -42,7 +46,9 @@ module Deliveries
         registered = relation.where(confirmation_id: id).order(:delivery_id).to_a
         if registered.any?
           deliveries(registered.map(&:delivery_id))
-          raise Conflict, "The original confirmation must be resubmitted unchanged" unless registered.first.confirmation_digest == digest
+          unless registered.first.confirmation_digest == digest
+            raise Conflict, "The original confirmation must be resubmitted unchanged"
+          end
 
           next registered.map(&:id)
         end

@@ -22,7 +22,9 @@ module Deliveries
     end
 
     def self.validate!(policy)
-      raise ArgumentError, "Supply all four retry policy fields" unless policy.is_a?(Hash) && policy.keys.sort == COLUMNS.keys.sort
+      unless policy.is_a?(Hash) && policy.keys.sort == COLUMNS.keys.sort
+        raise ArgumentError, "Supply all four retry policy fields"
+      end
       raise ArgumentError, "enabled must be a boolean" unless [ true, false ].include?(policy["enabled"])
 
       attempts, initial, maximum = policy.values_at("max_attempts", "initial_delay_seconds", "max_delay_seconds")

@@ -25,6 +25,7 @@ RSpec.describe "Phase 6 delivery history redaction" do
       expect(message).not_to include("private-fixture", "example.com")
     end
 
-    Deliveries::Dispatcher.log(delivery, outcome: "failed", error_category: "private-fixture", origin: "automatic_retry")
+    Deliveries::Dispatcher.log(delivery, outcome: "failed", error_category: "private-fixture",
+      origin: "automatic_retry")
   end
 end

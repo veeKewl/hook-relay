@@ -19,7 +19,8 @@ module Deliveries
           AND delivery_attempts.http_status BETWEEN 200 AND 599
       ) AS timings ON TRUE
     SQL
-    MEASUREMENTS = [ Arel.sql("SUM(timings.duration_sum)"), Arel.sql("COALESCE(SUM(timings.sample_count), 0)::bigint") ].freeze
+    MEASUREMENTS = [ Arel.sql("SUM(timings.duration_sum)"),
+      Arel.sql("COALESCE(SUM(timings.sample_count), 0)::bigint") ].freeze
 
     def initialize(filters)
       @filters = filters
@@ -29,7 +30,9 @@ module Deliveries
     def summary
       consistent_snapshot do
         totals = measures(@cohort.pick(*COUNTS), measured(@cohort).pick(*MEASUREMENTS))
-        buckets = @cohort.group(DAY).pluck(DAY, COUNTS[0], COUNTS[2]).to_h { |day, total, failed| [ day, [ total, failed ] ] }
+        buckets = @cohort.group(DAY).pluck(DAY, COUNTS[0], COUNTS[2]).to_h do |day, total, failed|
+          [ day, [ total, failed ] ]
+        end
         daily = (@filters.start_date..@filters.end_date).map do |date|
           total, failed = buckets.fetch(date, [ 0, 0 ])
           { date: date.iso8601, total_deliveries: total, failed_deliveries: failed }
@@ -38,7 +41,8 @@ module Deliveries
           .pluck(:id, :application_id, :event_type, :created_at).map do |id, application_id, event_type, time|
             { id:, application_id:, event_type:, created_at: time.iso8601 }
           end
-        { start_date: @filters.start_date.iso8601, end_date: @filters.end_date.iso8601, totals:, daily:, recent_events: }
+        { start_date: @filters.start_date.iso8601, end_date: @filters.end_date.iso8601, totals:, daily:,
+          recent_events: }
       end
     end
 
@@ -80,7 +84,8 @@ module Deliveries
       total, delivered, failed, scheduled = counts || [ 0, 0, 0, 0 ]
       sum, count = timings || [ nil, 0 ]
       {
-        total_deliveries: total, successful_deliveries: delivered, failed_deliveries: failed, pending_retries: scheduled,
+        total_deliveries: total, successful_deliveries: delivered, failed_deliveries: failed,
+        pending_retries: scheduled,
         success_rate_percent: delivered + failed > 0 ? (100.0 * delivered / (delivered + failed)) : nil,
         average_response_time_ms: count.positive? ? sum.to_f / count : nil, response_sample_count: count
       }

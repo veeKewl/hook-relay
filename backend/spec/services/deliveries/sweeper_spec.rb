@@ -32,7 +32,8 @@ RSpec.describe Deliveries::Sweeper do
     another_attempt_id = Delivery.claim(create(:delivery).id)
 
     expect {
-      Delivery.transaction(requires_new: true) { missing_attempt.update_columns(current_attempt_id: another_attempt_id) }
+      Delivery.transaction(requires_new: true) {
+        missing_attempt.update_columns(current_attempt_id: another_attempt_id) }
     }.to raise_error(ActiveRecord::InvalidForeignKey)
 
     described_class.dispatch

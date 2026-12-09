@@ -5,7 +5,8 @@ RSpec.describe DeliveryAttempt, type: :model do
   let(:endpoint) { create(:webhook_endpoint, application: application) }
   let(:event) { create(:event, application: application) }
   let(:delivery) do
-    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application, destination_url: endpoint.destination_url)
+    Delivery.create!(event: event, webhook_endpoint: endpoint, application: application,
+      destination_url: endpoint.destination_url)
   end
 
   it "makes every attempt independently retrievable, not only the most recent" do
@@ -19,14 +20,17 @@ RSpec.describe DeliveryAttempt, type: :model do
   end
 
   it "enforces a unique (delivery_id, attempt_number) pair at the DB level" do
-    DeliveryAttempt.create!(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: Time.current)
-    duplicate = DeliveryAttempt.new(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url, started_at: Time.current)
+    DeliveryAttempt.create!(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url,
+      started_at: Time.current)
+    duplicate = DeliveryAttempt.new(delivery: delivery, attempt_number: 1, destination_url: delivery.destination_url,
+      started_at: Time.current)
 
     expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
   it "preserves nullable timing on attempts without observed transport activity" do
-    attempt = delivery.attempts.create!(attempt_number: 1, destination_url: delivery.destination_url, started_at: Time.current)
+    attempt = delivery.attempts.create!(attempt_number: 1, destination_url: delivery.destination_url,
+      started_at: Time.current)
     expect(attempt.attributes.values_at("send_authorized_at", "transport_closed_at", "request_started_at"))
       .to eq([ nil, nil, nil ])
   end

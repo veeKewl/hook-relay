@@ -28,11 +28,13 @@ module Deliveries
 
       attributes = result.to_h.except(:retry_after_seconds, :transient)
       begin
-        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current, confirmed_closed: confirmed_closed)
+        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current,
+          confirmed_closed: confirmed_closed)
       rescue ActiveRecord::ActiveRecordError
         # The transport has returned and closed. Preserve what we know so a
         # database interruption cannot turn a known HTTP result into a retry.
-        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current, confirmed_closed: confirmed_closed)
+        complete(delivery, attempt_id, **attributes, transport_closed_at: Time.current,
+          confirmed_closed: confirmed_closed)
       end
     end
 

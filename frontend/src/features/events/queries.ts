@@ -14,8 +14,9 @@ import {
 
 import { activeDelivery } from '@/features/deliveries/queries'
 
-const eventsKey = (filters: Omit<ListEventsParams, 'cursor' | 'limit'>) =>
-  ['real-events', filters] as const
+function eventsKey(filters: Omit<ListEventsParams, 'cursor' | 'limit'>) {
+  return ['real-events', filters] as const
+}
 
 export function useEventsList(filters: Omit<ListEventsParams, 'cursor' | 'limit'> = {}) {
   return useInfiniteQuery({
@@ -51,7 +52,7 @@ export function usePublishTestEvent() {
       applicationId: string
       payload: PublishEventPayload
     }) => publishTestEvent(applicationId, payload),
-    onSuccess: () => {
+    onSuccess() {
       queryClient.invalidateQueries({ queryKey: ['real-events'] })
       queryClient.invalidateQueries({ queryKey: ['real-deliveries'] })
       queryClient.invalidateQueries({ queryKey: ['delivery-metrics'] })
