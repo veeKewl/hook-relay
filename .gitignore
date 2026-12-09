@@ -13,3 +13,9 @@
 
 # Docker
 docker-compose.override.yml
+
+.agents/
+.claude/
+.github/
+.impeccable/
+.specify/
