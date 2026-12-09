@@ -39,4 +39,21 @@ RSpec.describe "Delivery history v2", type: :request do
     get "/api/v2/deliveries/#{delivery.id}", headers: headers
     expect(response.parsed_body.dig("data", "attempts", 0, "error_category")).to eq("invalid_response")
   end
+  it "projects scheduled retries as processing and preserves the original terminal result through replay" do
+    now = Time.utc(2026, 12, 8)
+    delivery.update!(status: "scheduled")
+    get "/api/v2/deliveries", params: { status: "processing" }, headers: headers
+    expect(response.parsed_body.fetch("data").sole).to include("status" => "processing")
+    get "/api/v2/deliveries", params: { status: "pending" }, headers: headers
+    expect(response.parsed_body.fetch("data")).to be_empty
+
+    create(:delivery_attempt, :failed, delivery: delivery, origin: "initial")
+    create(:delivery_attempt, :delivered, delivery: delivery, origin: "manual_replay", attempt_number: 2)
+    delivery.update!(status: "delivered", first_terminal_failure_at: now)
+
+    get "/api/v2/deliveries", params: { status: "failed" }, headers: headers
+    result = response.parsed_body.fetch("data").sole
+    expect(result).to include("status" => "failed", "updated_at" => now.iso8601)
+    expect(result.fetch("attempts").pluck("attempt_number")).to eq([ 1 ])
+  end
 end

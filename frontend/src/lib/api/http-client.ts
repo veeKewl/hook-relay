@@ -20,6 +20,15 @@ const deliveryBaseUrl =
   import.meta.env.VITE_DELIVERY_API_BASE_URL ??
   (API_BASE_URL.endsWith('/v1') ? API_BASE_URL.replace(/\/v1$/, '/v2') : '/api/v2')
 
+const deliveryOperationsBaseUrl =
+  import.meta.env.VITE_DELIVERY_OPERATIONS_API_BASE_URL ??
+  (deliveryBaseUrl.endsWith('/v2') ? deliveryBaseUrl.replace(/\/v2$/, '/v3') : '/api/v3')
+const apiBaseUrls = {
+  v1: API_BASE_URL,
+  v2: deliveryBaseUrl,
+  v3: deliveryOperationsBaseUrl,
+}
+
 const errorSchema = z.object({
   error: z.object({
     code: z.string(),
@@ -39,23 +48,20 @@ function workspaceToken(): string {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: string; version?: 'v2' } & (
+  options: { method?: string; version?: keyof typeof apiBaseUrls } & (
     { body?: unknown; jsonBody?: never } | { jsonBody: string; body?: never }
   ) = {},
 ): Promise<T> {
-  const response = await fetch(
-    `${options.version === 'v2' ? deliveryBaseUrl : API_BASE_URL}${path}`,
-    {
-      method: options.method ?? 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Workspace-Token': workspaceToken(),
-      },
-      body:
-        options.jsonBody ??
-        (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+  const response = await fetch(`${apiBaseUrls[options.version ?? 'v1']}${path}`, {
+    method: options.method ?? 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Workspace-Token': workspaceToken(),
     },
-  )
+    body:
+      options.jsonBody ??
+      (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+  })
 
   const body = await response.json().catch(() => ({}))
 

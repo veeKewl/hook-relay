@@ -11,8 +11,8 @@ module ReadsDeliveryHistory
     scope = scope.where(application_id: params[:application_id]) if params[:application_id].present?
     scope = scope.where(event_id: params[:event_id]) if params[:event_id].present?
     scope = scope.where(webhook_endpoint_id: params[:webhook_endpoint_id]) if params[:webhook_endpoint_id].present?
-    scope = scope.where(status: params[:status]) if params[:status].present?
-    scope = scope.order("deliveries.created_at DESC, deliveries.id DESC").preload(:attempts)
+    scope = DeliveryHistory.filter_status(scope, params[:status]) if params[:status].present?
+    scope = scope.order("deliveries.created_at DESC, deliveries.id DESC").preload(:original_attempts)
 
     page = paginate_cursor(scope, cursor: params[:cursor], limit: params[:limit], direction: :desc)
 

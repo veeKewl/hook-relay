@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import {
   Sheet,
   SheetContent,
@@ -70,9 +71,12 @@ export function EventDetailSheet({
                         <span className="font-mono text-xs text-muted-foreground">
                           {delivery.webhook_endpoint_id}
                         </span>
-                        <span className="text-xs font-medium capitalize text-foreground">
-                          {delivery.status}
-                        </span>
+                        <Link
+                          className="text-xs font-medium capitalize underline"
+                          to={`/deliveries?id=${delivery.id}`}
+                        >
+                          {delivery.effective_status ?? delivery.status}
+                        </Link>
                       </li>
                     ))}
                   </ul>

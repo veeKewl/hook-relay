@@ -1,0 +1,43 @@
+# Contract — Delivery State, History and Replay
+
+## Common conventions
+
+Use `X-Workspace-Token` for every route below. Resolve path IDs and explicit filter IDs only within the authenticated workspace, with application/endpoint/delivery relationships enforced. A publish-only application key grants no access. Return the existing `{ "error": { "code": "...", "message": "...", "details": { ... } } }` envelope on errors, with optional safe field details. Missing or invalid workspace authentication returns 401. Unknown or foreign resource IDs return the same 404. Invalid filters or malformed values in a valid JSON request return 422, malformed JSON returns 400, conflicting confirmations return 409. No response exposes an internal target URL, publisher event data, signature values, workspace or application credentials, raw receiver bytes, or raw errors. Only the authorized preview response may contain its scoped confirmation proof. Never return that proof in receipts or history or write it to logs. The authorized Event detail route remains the way to inspect the original submitted content.
+
+Successful resource reads use `{ "data": ... }`. Paged reads include `meta.next_cursor` (opaque string or null) and `meta.limit`. Default page size is 25, maximum 100. A malformed cursor or one used with different scope or filters returns 422. Use ISO 8601 UTC timestamps, UUID resource IDs and snake_case keys.
+
+## Phase 6 read endpoints
+
+| Route | Scope and ordering |
+| --- | --- |
+| `GET /api/v3/deliveries` | Optional `application_id`, `webhook_endpoint_id`, `event_id`, `status`, `cursor`, `limit`. Order by creation time then delivery ID, descending. Return delivery summaries only. |
+| `GET /api/v3/deliveries/:id` | Return a delivery summary with latest accepted replay status and details for the effective outcome. |
+| `GET /api/v3/deliveries/:id/attempts` | Paginate in ascending attempt number order. |
+| `GET /api/v3/deliveries/:id/attempts/:attempt_id` | Return one attempt scoped to the parent delivery and workspace. |
+| `GET /api/v3/deliveries/:id/replays` | Page recorded item receipts, including refusals and accepted pre-claim cancellations. Exclude unfinished admissions. Sort by admission result time and item ID descending. |
+| `GET /api/v3/failed_deliveries` | Use the failure criteria, filters and ordering in [monitoring](monitoring-and-receiver.md). Return delivery summaries. |
+
+**Delivery summary fields** — `id`, `application_id`, `event_id`, `event_type`, `webhook_endpoint_id`, optional `endpoint_name`, `destination_origin`, `status`, `attempts_count`, `created_at`, `updated_at`, `next_retry_at`, `last_terminal_failed_at`, `last_failure_reason`, and `replay_eligibility`. `destination_origin` is the redacted original origin or null. The time and reason fields are nullable when absent. `status` is one of `pending`, `processing`, `scheduled`, `delivered`, `failed`. `replay_eligibility` is an object with `eligible` and a nullable safe `reason`. It reports the latest known eligibility and does not reserve allowance or imply that transport safety checks have passed. Nested `latest_replay` on detail is null or contains the receipt and current execution state.
+
+**Attempt fields** — `id`, `attempt_number`, `origin` (`initial`, `automatic_retry`, `manual_replay`), `interruption_recovery`, nullable `replay_item_id`, `destination_origin`, `status` (`processing`, `delivered`, `failed`, `interrupted`), `started_at`, nullable `request_started_at`, `completed_at`, `http_status`, `duration_ms`, `error_category`, `error_detail`, and `scheduled_retry_at`. Missing measurements are null. `scheduled_retry_at` is the historical booked time, even if the current delivery schedule was consumed. Report unknown outcomes in safe diagnostic labels. Preserve strictly increasing attempt numbers across replay.
+
+Failure and eligibility reasons are controlled code/message pairs. Distinguish at least permanent failure, exhausted attempts, retries disabled, application/endpoint inactive or missing, destination changed, unsafe destination, missing signing secret, and outcome unknown. Eligibility additionally distinguishes a non-failed delivery, unresolved send ownership and existing work in progress. Keep latest failure reason even when a replay is active or a processing attempt never started. Use the current status and last failure as separate fields.
+
+## Replay preview and confirmation
+
+| Route | Request | Success |
+| --- | --- | --- |
+| `POST /api/v3/delivery_replays/preview` | `{ "delivery_ids": ["<uuid>"] }`. One to 50 distinct IDs in a fixed selection. | 200 with `confirmation_id`, opaque `confirmation_token`, and `items`. Each item includes delivery/application/event/endpoint identifiers, event type, endpoint name, safe original and target origins, `destination_changed`, and eligibility. Preview queues no work. |
+| `POST /api/v3/delivery_replays` | `{ "confirmation_id": "<uuid>", "confirmation_token": "<token>", "acknowledged_destination_change_ids": ["<uuid>"] }`. Send the same values on transport retry. | 202 if any item in the returned receipt was accepted for dispatch, including a repeat receipt. 200 if all recorded results are refusals. Return per-item admission receipts even when some items are refused. |
+
+The confirmation token binds workspace, exact selected delivery IDs, failure generations and destination revisions to the identifier. Issue server-signed scoped claims with no private URL. For changed destinations require acknowledgment of all and only the preview's changed delivery IDs. Canonicalize equivalent ID orderings. Reject a changed token, acknowledgments or selection for a registered confirmation with 409. Missing acknowledgment or invalid token before registration is 422. An unauthorized target invalidates the entire request before any selection or allowance is committed.
+
+Successful confirmation returns `data.confirmation_id` and `data.items`. Each item has delivery ID, immutable item ID and admission result (`accepted` or `refused`), result timestamp, and a nullable safe refusal reason. Accepted items include `accepted_at` and `initiator_workspace_id`. Refusal reasons include changed destination, stale failure, ineligible or unresolved delivery, and the specific reached quota. An accepted item consumes allowance even if it later cancels before send. The replay history/detail exposes execution status independent of the immutable admission result. A 202 means durable dispatch, including during temporary Redis outage.
+
+If admission is interrupted, the UI retains the same confirmation for retry following a timeout, interruption, or lost response. Reauthorize the entire fixed selection. Reuse durable recorded results and evaluate only unfinished items. An item must still match the confirmed failure and endpoint destination revision to queue. Limits apply when that item is admitted. A completed confirmation returns its original admission results without further dispatch. Only an independent confirmation of a new terminal failure can create another replay. A refused confirmation remains refused for that item. A new eligible preview is required after target/failure correction or expiration of a rate-limit window.
+
+## Compatibility and receiver behavior
+
+- V1 event read summaries may add `effective_status`, `next_retry_at`, and safe latest failure fields. The legacy embedded `status` field remains four-state, in reads and both publish responses. The legacy projection is Scheduled → Processing. Once an automatic cycle is terminal, its legacy status stays terminal through all later manual replay work and outcomes. Authorized v1 event reads separately expose current effective status.
+- V2 retains its four-state contract and full attempt array for the original automatic cycle, including legacy recovery. Use the projected status for every v2 filter. A scheduled retry appears as Processing, and later manual work leaves the original terminal status, update time, and attempt array unchanged. Preserve the existing fields, nullable measurements, and compatible error categories. V1 retired delivery history remains 410 after workspace authorization. The dashboard uses the bounded v3 reads for all new inspection and monitoring work.
+- A replay preserves the logical delivery ID, original event ID and body data. It creates a new attempt number and freshly signs with the secret current at signing time using the [Phase 5 wire contract](../../004-verify-webhook-delivery/contracts/outbound-webhooks.md). The same applies to an automatic retry. HookRelay may deliver more than once. Receivers deduplicate by logical delivery ID.

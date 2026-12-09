@@ -114,6 +114,9 @@ export function DocumentationPage() {
           signed event ID scoped to your endpoint. An interrupted attempt may leave its
           outcome unknown even if your endpoint processed the request. The publish API
           accepts an optional <code>Idempotency-Key</code> to deduplicate submissions.
+          Automatic retries and confirmed manual replays keep the same logical delivery
+          ID. The receiver can therefore recognize repeated requests even when the
+          previous outcome was unknown.
         </p>
       </section>
 

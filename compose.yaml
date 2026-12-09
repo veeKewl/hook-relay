@@ -39,7 +39,7 @@ services:
       - "3001:3001"
     volumes:
       - ./backend:/rails
-      - ./dev-webhook-receiver/signature_verification.rb:/dev-webhook-receiver/signature_verification.rb:ro
+      - ./dev-webhook-receiver:/dev-webhook-receiver:ro
       - backend_bundle:/usr/local/bundle
     depends_on:
       postgres:

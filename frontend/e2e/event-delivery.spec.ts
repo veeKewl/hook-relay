@@ -46,7 +46,7 @@ test('publishes an event and refreshes the recorded delivery outcome', async ({
   await page.route('**/api/v1/events**', (route) =>
     route.fulfill({ json: list(published ? [summarizeEvent()] : []) }),
   )
-  await page.route('**/api/v2/deliveries**', async (route) => {
+  await page.route('**/api/v3/deliveries**', async (route) => {
     const failed = ++deliveryReads > 1
     const delivery = {
       id: 'delivery-1',
@@ -57,20 +57,39 @@ test('publishes an event and refreshes the recorded delivery outcome', async ({
       status: failed ? 'failed' : 'processing',
       created_at: timestamp,
       updated_at: timestamp,
-      attempts: [
-        {
-          id: 'attempt-1',
-          destination_origin: 'https://example.com',
-          attempt_number: 1,
-          outcome: failed ? 'failed' : null,
-          http_status: failed ? 503 : null,
-          duration_ms: failed ? 18 : null,
-          error_category: failed ? 'http_error' : null,
-          started_at: timestamp,
-          request_started_at: timestamp,
-          completed_at: failed ? timestamp : null,
-        },
-      ],
+      event_type: event.event_type,
+      attempts_count: 1,
+      next_retry_at: null,
+      last_terminal_failed_at: failed ? timestamp : null,
+      last_failure_reason: failed
+        ? { code: 'permanent_failure', message: 'Delivery failed permanently.' }
+        : null,
+      replay_eligibility: { eligible: false, reason: null },
+      latest_replay: null,
+    }
+    if (route.request().url().endsWith('/attempts')) {
+      await route.fulfill({
+        json: list([
+          {
+            id: 'attempt-1',
+            destination_origin: 'https://example.com',
+            attempt_number: 1,
+            origin: 'initial',
+            interruption_recovery: false,
+            replay_item_id: null,
+            status: 'failed',
+            http_status: 503,
+            duration_ms: 18,
+            error_category: 'http_error',
+            error_detail: 'The receiver returned an HTTP error.',
+            started_at: timestamp,
+            request_started_at: timestamp,
+            completed_at: timestamp,
+            scheduled_retry_at: null,
+          },
+        ]),
+      })
+      return
     }
     await route.fulfill({
       json: route.request().url().includes('/deliveries/')
@@ -95,5 +114,5 @@ test('publishes an event and refreshes the recorded delivery outcome', async ({
   await expect(page.getByText('Failed', { exact: true })).toBeVisible({ timeout: 5000 })
   await page.getByText('https://example.com', { exact: true }).click()
   await expect(page.getByText('503', { exact: true })).toBeVisible()
-  await expect(page.getByText('Destination returned an error response')).toBeVisible()
+  await expect(page.getByText('The receiver returned an HTTP error.')).toBeVisible()
 })

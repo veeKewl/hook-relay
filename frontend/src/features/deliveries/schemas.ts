@@ -43,3 +43,56 @@ export const deliveryListSchema = z.object({
 
 export type Delivery = z.infer<typeof deliverySchema>
 export type DeliveryAttempt = z.infer<typeof attemptSchema>
+
+export const effectiveStatusSchema = deliveryStatusSchema.or(z.literal('scheduled'))
+export type EffectiveStatus = z.infer<typeof effectiveStatusSchema>
+
+const time = z.iso.datetime({ offset: true })
+export const reasonSchema = z.object({ code: z.string(), message: z.string() })
+export const eligibilitySchema = z.object({
+  eligible: z.boolean(),
+  reason: reasonSchema.nullable(),
+})
+export const replayReceiptSchema = z.object({
+  id: z.string(),
+  delivery_id: z.string(),
+  admission_status: z.enum(['accepted', 'refused']),
+  result_at: time,
+  refusal_reason: reasonSchema.nullable(),
+  accepted_at: time.optional(),
+  initiator_workspace_id: z.string().optional(),
+  execution_status: z
+    .enum(['queued', 'processing', 'delivered', 'failed', 'canceled'])
+    .nullish(),
+  execution_failure_reason: reasonSchema.nullish(),
+})
+export type ReplayReceipt = z.infer<typeof replayReceiptSchema>
+
+export const deliverySummarySchema = deliverySchema.omit({ attempts: true }).extend({
+  status: effectiveStatusSchema,
+  event_type: z.string(),
+  endpoint_name: z.string().nullish(),
+  attempts_count: z.number().int().nonnegative(),
+  next_retry_at: time.nullable(),
+  last_terminal_failed_at: time.nullable(),
+  last_failure_reason: reasonSchema.nullable(),
+  replay_eligibility: eligibilitySchema,
+})
+export const deliveryDetailSchema = deliverySummarySchema.extend({
+  latest_replay: replayReceiptSchema.nullable(),
+})
+export const historyAttemptSchema = attemptSchema.omit({ outcome: true }).extend({
+  origin: z.enum(['initial', 'automatic_retry', 'manual_replay']),
+  interruption_recovery: z.boolean(),
+  replay_item_id: z.string().nullable(),
+  status: z.enum(['processing', 'delivered', 'failed', 'interrupted']),
+  error_detail: z.string().nullable(),
+  scheduled_retry_at: time.nullable(),
+})
+
+export type DeliverySummary = z.infer<typeof deliverySummarySchema>
+export type HistoryAttempt = z.infer<typeof historyAttemptSchema>
+
+export function paginatedSchema<T extends z.ZodType>(item: T) {
+  return z.object({ data: z.array(item), meta: deliveryListSchema.shape.meta })
+}

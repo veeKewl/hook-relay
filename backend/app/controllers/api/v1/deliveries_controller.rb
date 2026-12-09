@@ -18,11 +18,11 @@ module Api
           event_id: delivery.event_id,
           webhook_endpoint_id: delivery.webhook_endpoint_id,
           application_id: delivery.application_id,
-          status: delivery.status,
+          status: DeliveryHistory.status(delivery),
           destination_url: delivery.destination_url,
-          attempts: delivery.attempts.order(:attempt_number).map { |a| serialize_attempt(a, include_excerpt: include_excerpt) },
+          attempts: delivery.original_attempts.map { |a| serialize_attempt(a, include_excerpt: include_excerpt) },
           created_at: delivery.created_at.iso8601,
-          updated_at: delivery.updated_at.iso8601
+          updated_at: DeliveryHistory.updated_at(delivery).iso8601
         }
       end
 
@@ -34,7 +34,7 @@ module Api
           outcome: attempt.outcome,
           http_status: attempt.http_status,
           duration_ms: attempt.duration_ms,
-          error_category: attempt.error_category == "invalid_response" ? "connection_failed" : attempt.error_category,
+          error_category: DeliveryHistory.error_category(attempt, legacy: true),
           started_at: attempt.started_at.iso8601,
           completed_at: attempt.completed_at&.iso8601
         }

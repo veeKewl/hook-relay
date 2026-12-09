@@ -1,5 +1,18 @@
 Rails.application.routes.draw do
   namespace :api do
+    namespace :v3 do
+      resources :deliveries, only: %i[index show] do
+        resources :attempts, only: %i[index show], controller: :delivery_attempts
+        resources :replays, only: :index, controller: :delivery_replay_history
+      end
+      resources :delivery_replays, only: :create do
+        post :preview, on: :collection
+      end
+      resources :failed_deliveries, only: :index
+      get "delivery_metrics", to: "delivery_metrics#index"
+      get "delivery_metrics/endpoints", to: "delivery_metrics#endpoints"
+    end
+
     namespace :v2 do
       resources :deliveries, only: %i[index show]
     end
@@ -13,6 +26,7 @@ Rails.application.routes.draw do
       resources :deliveries, only: %i[index show]
 
       resources :applications, only: %i[index show create update] do
+        resource :retry_policy, only: %i[show update]
         member do
           post :archive
           post :restore
@@ -23,6 +37,7 @@ Rails.application.routes.draw do
       end
 
       resources :endpoints, only: %i[create show index update] do
+        resource :retry_policy, only: %i[show update]
         member do
           post :rotate_secret
         end

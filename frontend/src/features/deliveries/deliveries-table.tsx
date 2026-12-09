@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { Send } from 'lucide-react'
-import type { Delivery } from '@/lib/api/types'
+import type { DeliverySummary } from './schemas'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { DeliveryStatusBadge } from '@/features/deliveries/status-badges'
@@ -14,15 +14,15 @@ export function DeliveriesTable({
   emptyTitle = 'No deliveries yet',
   emptyDescription = 'Publish a test event to generate delivery attempts.',
 }: {
-  deliveries: Delivery[]
+  deliveries: DeliverySummary[]
   isLoading?: boolean
-  onRowClick: (delivery: Delivery) => void
+  onRowClick: (delivery: DeliverySummary) => void
   emptyTitle?: string
   emptyDescription?: string
 }) {
   const applicationsMap = useApplicationsMap()
 
-  const columns: ColumnDef<Delivery>[] = [
+  const columns: ColumnDef<DeliverySummary>[] = [
     {
       id: 'application',
       header: 'Application',
@@ -46,7 +46,7 @@ export function DeliveriesTable({
       header: 'Attempts',
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-muted-foreground">
-          {row.original.attempts.length}
+          {row.original.attempts_count}
         </span>
       ),
     },

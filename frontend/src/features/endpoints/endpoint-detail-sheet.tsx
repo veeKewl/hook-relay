@@ -1,3 +1,4 @@
+import { RetryPolicyEditor } from '@/features/applications/retry-policy-editor'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -239,6 +240,7 @@ export function EndpointDetailSheet({
               {updateEndpoint.isPending ? 'Saving…' : 'Save changes'}
             </Button>
           </form>
+          <RetryPolicyEditor application={false} id={endpoint.id} />
 
           <SheetFooter>
             {isArchived ? (

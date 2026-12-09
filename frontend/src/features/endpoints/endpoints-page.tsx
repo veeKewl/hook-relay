@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Loader2, Webhook } from 'lucide-react'
@@ -31,7 +32,9 @@ export function EndpointsPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'active' | 'disabled' | 'archived'>('active')
   const [applicationId, setApplicationId] = useState<string>('all')
-  const [openEndpointId, setOpenEndpointId] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [selectedEndpointId, setOpenEndpointId] = useState<string | null>(null)
+  const openEndpointId = selectedEndpointId ?? params.get('id')
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
   const { data: applicationsPages } = useApplicationsList()
@@ -182,7 +185,12 @@ export function EndpointsPage() {
       </div>
       <EndpointDetailSheet
         endpointId={openEndpointId}
-        onOpenChange={(open) => !open && setOpenEndpointId(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenEndpointId(null)
+            if (params.has('id')) setParams({})
+          }
+        }}
       />
     </div>
   )

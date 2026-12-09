@@ -6,7 +6,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { DeliveryStatus } from '@/lib/api/types'
+import type { EffectiveStatus } from './schemas'
 
 type Tone = 'success' | 'destructive' | 'warning' | 'muted'
 
@@ -41,7 +41,7 @@ function Badge({
   )
 }
 
-export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
+export function DeliveryStatusBadge({ status }: { status: EffectiveStatus }) {
   switch (status) {
     case 'delivered':
       return <Badge icon={CheckCircle2} label="Delivered" tone="success" />
@@ -49,26 +49,10 @@ export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
       return <Badge icon={AlertCircle} label="Failed" tone="destructive" />
     case 'processing':
       return <Badge icon={Loader2} label="Processing" tone="warning" spin />
+    case 'scheduled':
+      return <Badge icon={CircleDashed} label="Scheduled" tone="warning" />
     case 'pending':
     default:
       return <Badge icon={CircleDashed} label="Pending" tone="muted" />
   }
-}
-
-const ERROR_CATEGORY_LABELS: Record<string, string> = {
-  invalid_response: 'Destination returned an invalid HTTP response',
-  http_error: 'Destination returned an error response',
-  redirect_not_followed: 'Destination returned a redirect (not followed)',
-  timeout: 'Request timed out',
-  connection_failed: 'Could not connect to the destination',
-  dns_failure: "Couldn't resolve the destination's hostname",
-  tls_error: 'TLS/SSL handshake failed',
-  unsafe_destination: 'Destination failed safety checks at delivery time',
-  secret_needs_rotation: 'Endpoint secret needs rotation',
-  interrupted: 'Outcome unknown — interrupted before it could be recorded',
-}
-
-export function describeErrorCategory(category: string | null): string | null {
-  if (!category) return null
-  return ERROR_CATEGORY_LABELS[category] ?? 'Delivery failed'
 }

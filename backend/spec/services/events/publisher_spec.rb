@@ -171,4 +171,18 @@ RSpec.describe Events::Publisher, type: :model do
       expect { expect { publish }.to raise_error(ActiveRecord::StatementInvalid) }.not_to change(Event, :count)
     end
   end
+  it "stores the effective policy and revision at publication and preserves them on configuration edits" do
+    endpoint = create(:webhook_endpoint, application: application)
+    create(:event_subscription, webhook_endpoint: endpoint, event_type: "order.created")
+    application.update!(max_attempts: 4)
+    earlier = publish.event.deliveries.sole
+    endpoint.update!(retries_enabled: false, max_attempts: 3, initial_delay_seconds: 9, max_delay_seconds: 60)
+    later = publish.event.deliveries.sole
+
+    expect(earlier.reload.policy_snapshot).to include("enabled" => true, "max_attempts" => 4)
+    expect(later.policy_snapshot).to include("enabled" => false, "max_attempts" => 3, "initial_delay_seconds" => 9)
+    expect(later.original_destination_revision).to eq(endpoint.reload.destination_revision)
+    expect(later).to have_attributes(work_kind: "initial", work_generation: 1)
+    expect(later.work_due_at).to be_present
+  end
 end

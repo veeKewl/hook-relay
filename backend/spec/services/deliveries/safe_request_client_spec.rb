@@ -197,4 +197,23 @@ RSpec.describe Deliveries::SafeRequestClient do
     result = described_class.call(url: "https://safe.example.com/hook", headers: headers, body: body, resolver: resolver)
     expect(result).to have_attributes(error_category: "timeout", duration_ms: 8000)
   end
+  it "captures a bounded Retry-After on a retryable status without retaining response content" do
+    url = "https://receiver.example.com/hook"
+    stub_request(:post, url).to_return(status: 503, headers: { "Retry-After" => "90000" }, body: "private")
+    result = call(url)
+    expect(result).to have_attributes(http_status: 503, retry_after_seconds: 86400, response_excerpt: nil)
+    expect(result.observed_at).to be_present
+  end
+
+  it "distinguishes temporary resolver timeouts from negative results" do
+    resolver = instance_double(Resolv)
+    allow(resolver).to receive(:getaddresses).and_raise(Resolv::ResolvTimeout)
+    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body, resolver: resolver)
+    expect(result).to have_attributes(error_category: "transient_dns", transient: true)
+
+    allow(resolver).to receive(:getaddresses).and_return([])
+    result = described_class.call(url: "https://receiver.example.com/hook", headers: headers, body: body, resolver: resolver)
+    expect(result.error_category).to eq("dns_failure")
+    expect(result.transient).not_to be_truthy
+  end
 end

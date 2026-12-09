@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,7 +14,13 @@ it('refreshes real delivery records on the open list', async () => {
     application_id: 'app_1',
     webhook_endpoint_id: 'endpoint_1',
     destination_origin: 'https://example.com',
-    attempts: [],
+    attempts_count: 0,
+    event_type: 'task.completed',
+    next_retry_at: null,
+    last_terminal_failed_at: null,
+    last_failure_reason: null,
+    replay_eligibility: { eligible: false, reason: null },
+    latest_replay: null,
     created_at: timestamp,
     updated_at: timestamp,
   }
@@ -26,7 +33,9 @@ it('refreshes real delivery records on the open list', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <DeliveriesPage />
+      <MemoryRouter>
+        <DeliveriesPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 

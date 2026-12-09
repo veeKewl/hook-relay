@@ -1,3 +1,4 @@
+import { RetryPolicyEditor } from '@/features/applications/retry-policy-editor'
 import { useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -227,6 +228,7 @@ export function ApplicationDetailSheet({
             </Button>
           )}
         </form>
+        <RetryPolicyEditor application={true} id={application.id} disabled={isArchived} />
 
         <div className="space-y-2 px-4 pt-4">
           <Label>Supported event types</Label>

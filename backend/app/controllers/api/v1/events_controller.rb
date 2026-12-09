@@ -41,7 +41,7 @@ module Api
           payload: event.payload,
           idempotency_key: event.idempotency_key,
           created_at: event.created_at.iso8601,
-          deliveries: event.deliveries.map { |d| { id: d.id, webhook_endpoint_id: d.webhook_endpoint_id, status: d.status } }
+          deliveries: event.deliveries.map { |delivery| DeliveryHistory.event_summary(delivery, effective: true) }
         }
       end
     end

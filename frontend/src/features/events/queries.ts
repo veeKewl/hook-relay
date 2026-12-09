@@ -12,6 +12,8 @@ import {
   type PublishEventPayload,
 } from '@/lib/api/events'
 
+import { activeDelivery } from '@/features/deliveries/queries'
+
 const eventsKey = (filters: Omit<ListEventsParams, 'cursor' | 'limit'>) =>
   ['real-events', filters] as const
 
@@ -31,8 +33,8 @@ export function useEvent(id: string | undefined) {
     queryFn: () => getEvent(id as string),
     enabled: Boolean(id),
     refetchInterval: (query) =>
-      query.state.data?.data.deliveries.some(
-        ({ status }) => status === 'pending' || status === 'processing',
+      query.state.data?.data.deliveries.some(({ status, effective_status }) =>
+        activeDelivery(effective_status ?? status),
       )
         ? 2000
         : false,
@@ -52,6 +54,7 @@ export function usePublishTestEvent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['real-events'] })
       queryClient.invalidateQueries({ queryKey: ['real-deliveries'] })
+      queryClient.invalidateQueries({ queryKey: ['delivery-metrics'] })
     },
   })
 }

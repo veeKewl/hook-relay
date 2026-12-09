@@ -6,9 +6,9 @@ import {
   Tooltip,
   XAxis,
 } from 'recharts'
-import type { VolumePoint } from '@/features/overview/stats'
+import type { Metrics } from './schemas'
 
-export function DeliveryVolumeChart({ data }: { data: VolumePoint[] }) {
+export function DeliveryVolumeChart({ data }: { data: Metrics['daily'] }) {
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -25,7 +25,7 @@ export function DeliveryVolumeChart({ data }: { data: VolumePoint[] }) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
-            dataKey="label"
+            dataKey="date"
             tickLine={false}
             axisLine={false}
             tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
@@ -43,16 +43,16 @@ export function DeliveryVolumeChart({ data }: { data: VolumePoint[] }) {
           />
           <Area
             type="monotone"
-            dataKey="delivered"
-            name="Delivered"
+            dataKey="total_deliveries"
+            name="Total deliveries"
             stroke="var(--primary)"
             strokeWidth={2}
             fill="url(#delivered-fill)"
           />
           <Area
             type="monotone"
-            dataKey="failed"
-            name="Failed"
+            dataKey="failed_deliveries"
+            name="Terminal failures"
             stroke="var(--destructive)"
             strokeWidth={2}
             fill="url(#failed-fill)"

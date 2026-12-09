@@ -55,3 +55,17 @@ Published port 4567 listens on the host loopback interface. Use an exact
 development allowlist entry such as dev-webhook-receiver:4567. Captures omit
 unneeded headers and record whether the timestamped v1 signature was verified.
 An invalid signature receives HTTP 401.
+
+### Phase 6 response scenarios
+
+The opt-in receiver supports repeating statuses, sequences, Retry-After, and delay on its loopback control port. Reset clears captures and the configured sequence while retaining the disposable signing secret. Each step applies to a signature-verified request. The final step repeats until another scenario is installed.
+
+```sh
+curl -fsS -X POST http://localhost:4567/_control/reset
+curl -fsS http://localhost:4567/_control/scenario \
+  -H 'Content-Type: application/json' \
+  --data '{"responses":[{"status":429,"retry_after":"8"},{"status":200}]}'
+curl -fsS http://localhost:4567/_control/captures
+```
+
+Use `{"responses":[{"status":200,"delay_seconds":12}]}` to simulate the sender timing out. Capture records report the configured receiver status and successful signature verification independently of what HookRelay observed. The capture list excludes request payloads, signatures, and secrets. See the [Phase 6 validation guide](../specs/005-reliable-delivery/quickstart.md) for the seven local scenarios and outage checks.

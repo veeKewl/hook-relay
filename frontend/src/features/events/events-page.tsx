@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router'
+import { EventDetailSheet } from './event-detail-sheet'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -20,6 +22,7 @@ export function EventsPage() {
   const selectedApplicationId = useUiStore((s) => s.selectedApplicationId)
   const setSelectedApplicationId = useUiStore((s) => s.setSelectedApplicationId)
   const [search, setSearch] = useState('')
+  const [params, setParams] = useSearchParams()
 
   const applicationFilter = selectedApplicationId ?? ALL_APPLICATIONS
   const {
@@ -102,6 +105,14 @@ export function EventsPage() {
           </Button>
         )}
       </div>
+      {params.get('id') && (
+        <EventDetailSheet
+          eventId={params.get('id')}
+          onOpenChange={(open) => {
+            if (!open) setParams({})
+          }}
+        />
+      )}
     </div>
   )
 }

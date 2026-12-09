@@ -15,13 +15,15 @@ import { DeliveryDetailSheet } from '@/features/deliveries/delivery-detail-sheet
 import { useApplicationsList } from '@/features/applications/queries'
 import { useDeliveriesList } from '@/features/deliveries/queries'
 import { useUiStore } from '@/stores/ui-store'
-import type { DeliveryStatus } from '@/lib/api/types'
+import type { EffectiveStatus } from './schemas'
+import { useSearchParams } from 'react-router'
 
-const STATUS_OPTIONS: { value: DeliveryStatus | 'all'; label: string }[] = [
+const STATUS_OPTIONS: { value: EffectiveStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All statuses' },
   { value: 'delivered', label: 'Delivered' },
   { value: 'processing', label: 'Processing' },
   { value: 'pending', label: 'Pending' },
+  { value: 'scheduled', label: 'Scheduled' },
   { value: 'failed', label: 'Failed' },
 ]
 
@@ -33,8 +35,15 @@ export function DeliveriesPage() {
   )
   const selectedApplicationId = useUiStore((s) => s.selectedApplicationId)
   const setSelectedApplicationId = useUiStore((s) => s.setSelectedApplicationId)
-  const [status, setStatus] = useState<DeliveryStatus | 'all'>('all')
-  const [openDeliveryId, setOpenDeliveryId] = useState<string | null>(null)
+  const [status, setStatus] = useState<EffectiveStatus | 'all'>('all')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const openDeliveryId = searchParams.get('id')
+  function setOpenDeliveryId(id: string | null) {
+    const next = new URLSearchParams(searchParams)
+    if (id) next.set('id', id)
+    else next.delete('id')
+    setSearchParams(next)
+  }
 
   const applicationFilter = selectedApplicationId ?? ALL_APPLICATIONS
   const {
@@ -73,7 +82,7 @@ export function DeliveriesPage() {
         />
         <Select
           value={status}
-          onValueChange={(v) => setStatus(v as DeliveryStatus | 'all')}
+          onValueChange={(v) => setStatus(v as EffectiveStatus | 'all')}
         >
           <SelectTrigger className="w-40" aria-label="Filter by status">
             <SelectValue />

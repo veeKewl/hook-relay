@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -31,7 +32,9 @@ it('refreshes the status of a persisted event delivery until it reaches a termin
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <EventDetailSheet eventId={event.id} onOpenChange={() => {}} />
+      <MemoryRouter>
+        <EventDetailSheet eventId={event.id} onOpenChange={() => {}} />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 
@@ -68,7 +71,9 @@ it('shows the exact stored numbers from the event detail response', async () => 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <EventDetailSheet eventId={event.id} onOpenChange={() => {}} />
+      <MemoryRouter>
+        <EventDetailSheet eventId={event.id} onOpenChange={() => {}} />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 

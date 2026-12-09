@@ -19,7 +19,13 @@ const baseDelivery = {
   webhook_endpoint_id: 'ep_1',
   application_id: 'app_1',
   destination_origin: 'https://example.com',
-  attempts: [],
+  attempts_count: 0,
+  event_type: 'task.completed',
+  next_retry_at: null,
+  last_terminal_failed_at: null,
+  last_failure_reason: null,
+  replay_eligibility: { eligible: false, reason: null },
+  latest_replay: null,
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),
 }
@@ -27,6 +33,10 @@ const baseDelivery = {
 describe('DeliveryDetailSheet', () => {
   it('re-fetches on an interval while the delivery is processing, and stops once terminal', async () => {
     vi.spyOn(applicationsApi, 'listApplications').mockResolvedValue({
+      data: [],
+      meta: { next_cursor: null, limit: 25 },
+    })
+    vi.spyOn(deliveriesApi, 'listAttempts').mockResolvedValue({
       data: [],
       meta: { next_cursor: null, limit: 25 },
     })

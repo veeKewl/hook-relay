@@ -13,11 +13,12 @@
 
 require "webrick"
 require_relative "signature_verification"
+require_relative "response_scenario"
 require "json"
 
 STATE = {
   secret: nil,
-  next_status: 200,
+  scenario: ResponseScenario.new,
   last_request: nil
 }
 MUTEX = Mutex.new
@@ -35,21 +36,17 @@ server.mount_proc "/" do |req, res|
     timestamp = req.header["x-hookrelay-timestamp"]&.first
     signature = req.header["x-hookrelay-signature"]&.first
 
-    signature_valid = MUTEX.synchronize do
-      SignatureVerification.valid?(secret: STATE[:secret], timestamp: timestamp, raw_body: body,
+    response = MUTEX.synchronize do
+      verified = SignatureVerification.valid?(secret: STATE[:secret], timestamp: timestamp, raw_body: body,
         signature: signature, version: req.header["x-hookrelay-signature-version"]&.first)
+      headers = req.header.slice(*CAPTURE_HEADERS).transform_values(&:first)
+      STATE[:last_request] = { headers: headers, body: body, signature_valid: verified }
+      STATE[:scenario].record(headers: headers, verified: verified)
     end
 
-    MUTEX.synchronize do
-      STATE[:last_request] = {
-        headers: req.header.slice(*CAPTURE_HEADERS).transform_values(&:first),
-        body: body,
-        signature_valid: signature_valid
-      }
-    end
-
-    status = MUTEX.synchronize { STATE[:next_status] }
-    res.status = signature_valid ? status : 401
+    sleep(response.fetch("delay_seconds", 0))
+    res.status = response.fetch("status")
+    res["retry-after"] = response["retry_after"] if response["retry_after"]
     res.body = "ok"
   else
     res.status = 404
@@ -65,7 +62,7 @@ end
 
 server.mount_proc "/_control/respond_with" do |req, res|
   payload = JSON.parse(req.body.to_s)
-  MUTEX.synchronize { STATE[:next_status] = payload["status"].to_i }
+  MUTEX.synchronize { STATE[:scenario].configure([{ "status" => payload["status"].to_i }]) }
   res.status = 200
   res.body = "ok"
 end
@@ -73,6 +70,36 @@ end
 server.mount_proc "/_control/last" do |_req, res|
   res["Content-Type"] = "application/json"
   res.body = MUTEX.synchronize { STATE[:last_request] }.to_json
+end
+
+server.mount_proc "/_control/scenario" do |req, res|
+  next res.status = 405 unless req.request_method == "POST"
+
+  payload = JSON.parse(req.body.to_s)
+  MUTEX.synchronize { STATE[:scenario].configure(payload.fetch("responses")) }
+  res.status = 200
+  res.body = "ok"
+rescue JSON::ParserError, ArgumentError, KeyError, NoMethodError
+  res.status = 422
+  res.body = "Invalid response scenario"
+end
+
+server.mount_proc "/_control/reset" do |req, res|
+  next res.status = 405 unless req.request_method == "POST"
+
+  MUTEX.synchronize do
+    STATE[:scenario].reset
+    STATE[:last_request] = nil
+  end
+  res.status = 200
+  res.body = "ok"
+end
+
+server.mount_proc "/_control/captures" do |req, res|
+  next res.status = 405 unless req.request_method == "GET"
+
+  res["Content-Type"] = "application/json"
+  res.body = MUTEX.synchronize { STATE[:scenario].captures }.to_json
 end
 
 trap("INT") { server.shutdown }

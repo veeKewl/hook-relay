@@ -19,8 +19,8 @@ The features below describe where the product is headed. See
 - [x] Asynchronously deliver events to subscribed endpoints (initial attempt + bounded crash recovery)
 - [x] Maintain a complete, queryable delivery history per event and endpoint
 - [x] Inspect delivery attempts, including HTTP response status and failure reason
-- [ ] Configurable automatic retry policies and manual/bulk replay
-- [ ] Dashboards for delivery health, latency, and failure rates
+- [x] Configurable automatic retry policies and manual/bulk replay
+- [x] Dashboards for delivery health, latency, and failure rates
 
 ## Technology stack
 
@@ -179,12 +179,15 @@ recovery path and no unbounded automatic retrying; full delivery-attempt
 history; and issuing/revoking per-application API keys. See
 [`specs/003-event-ingestion-delivery/spec.md`](specs/003-event-ingestion-delivery/spec.md)
 for the full behavior spec. The Events, Deliveries, and API Keys pages read
-and write through this real backend. **Failed Deliveries and Overview
-remain an interactive frontend prototype backed by mock, client-side data**
-(`frontend/src/lib/mock-engine`), clearly labeled as demo data in the UI, and
-unaffected by the real features above. Configurable retry policies, backoff,
-dead-letter handling, and manual/bulk replay are explicitly out of scope for
-this phase.
+and write through this real backend.
+
+**Reliable delivery (Phase 6)** adds application and endpoint retry policies,
+durable automatic retries with backoff, manual and bulk replay, attempt history,
+and live Failed Deliveries and Overview reporting. The new dashboard views use
+v3 delivery reads. V1 event and v2 history contracts preserve the original
+delivery cycle, including its terminal outcome after a later manual replay.
+Replay audit entries identify the authorized workspace because the current
+authentication scheme has no individual user identity.
 
 **Authentication is not yet implemented.** Application Management endpoints
 are gated by an interim, workspace-scoped token (`X-Workspace-Token`) rather
@@ -196,9 +199,6 @@ prints its token; put it in `frontend/.env` as `VITE_WORKSPACE_TOKEN`. Event
 publishing (`POST /api/v1/events`) uses a separate, application-scoped API
 key instead (`Authorization: Bearer hr_live_...`) — create one from the API
 Keys page or `POST /api/v1/applications/:id/api_keys`.
-
-Visual design, the application's domain model, and all product features are
-intentionally out of scope for this phase and will follow in subsequent work.
 
 ### Phase 5 delivery cutover
 
@@ -237,9 +237,32 @@ docker compose exec backend curl -fsS http://localhost:3001/api/v1/health
 Drain and stop the old Sidekiq workers before running the send-ownership
 migration. Unfinished legacy attempts are conservatively marked as potentially
 authorized. Reversing that data migration would erase the only record of
-uncertain send ownership, so it is irreversible. For a rollback, stop the
-updated workers and reconcile existing Processing attempts before starting old
-workers. Keep v1 raw history disabled once retired.
+uncertain send ownership, so it is irreversible. Keep v1 raw history disabled
+after retirement.
 
 See [Phase 5 validation](specs/004-verify-webhook-delivery/quickstart.md) for
 the automated gates and separate local and external smoke tests.
+
+### Phase 6 delivery and replay decision
+
+PostgreSQL remains the durable dispatch authority. Finalizing an attempt and
+booking its next retry commit together. Redis is the handoff to Sidekiq, so
+outages, a missed queue submission, or a duplicate job cannot erase scheduled
+work or grant another send. Each work generation has one current send owner.
+A replay requires a fresh confirmation when eligible, preserves the original
+delivery ID, and uses one send attempt. Receiver-side deduplication remains
+necessary. An unresolved prior send blocks replay until HookRelay verifies
+closure. The verified closure can restore eligibility without rewriting the
+original result or starting an automatic resend.
+
+Before applying the Phase 6 migrations to an existing deployment, pause
+publication and drain or stop Phase 5 workers. Keep raw v1 delivery history
+disabled. Restart with compatible API and worker builds once the migrations
+are applied. Pre-cutover deliveries retain the original automatic lifecycle.
+When Phase 6 rows or receipts exist, keep the expanded schema and history.
+Use a compatible deployment that stops new admissions for rollback. Older
+workers cannot safely process the new states.
+
+See the [Phase 6 specification](specs/005-reliable-delivery/spec.md) and
+[validation quickstart](specs/005-reliable-delivery/quickstart.md) for the
+operational checks.

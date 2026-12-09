@@ -1,40 +1,27 @@
-import type { OverviewStats } from '@/features/overview/stats'
+import type { Counts } from './schemas'
+import { formatResponseTime, formatSuccessRate } from './stats'
 
-function formatPercent(value: number | null): string {
-  if (value === null) return '—'
-  return `${Math.round(value * 100)}%`
-}
-
-export function StatRow({ stats }: { stats: OverviewStats }) {
-  const items: { label: string; value: string; tone?: 'destructive' }[] = [
-    { label: 'Events, 24h', value: String(stats.eventsLast24h) },
-    { label: 'Deliveries, 24h', value: String(stats.deliveriesLast24h) },
-    { label: 'Delivery success rate', value: formatPercent(stats.successRate) },
-    {
-      label: 'Active endpoints',
-      value: `${stats.activeEndpoints}/${stats.endpointsTotal}`,
-    },
-    {
-      label: 'Needs attention',
-      value: String(stats.failedNeedingAttention),
-      tone: stats.failedNeedingAttention > 0 ? 'destructive' : undefined,
-    },
-  ]
+export function StatRow({ stats }: { stats: Counts }) {
+  const items = [
+    ['Total deliveries', stats.total_deliveries],
+    ['Successful deliveries', stats.successful_deliveries],
+    ['Failed deliveries', stats.failed_deliveries],
+    ['Pending retries', stats.pending_retries],
+    ['Delivery success rate', formatSuccessRate(stats.success_rate_percent)],
+    ['Average response time', formatResponseTime(stats.average_response_time_ms)],
+  ] as const
 
   return (
-    <dl className="grid grid-cols-2 divide-y divide-border border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-      {items.map((item) => (
-        <div key={item.label} className="px-4 py-4 first:pl-0 sm:px-6">
-          <dt className="text-xs text-muted-foreground">{item.label}</dt>
-          <dd
-            className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${
-              item.tone === 'destructive' && Number(item.value) > 0
-                ? 'text-destructive'
-                : 'text-foreground'
-            }`}
-          >
-            {item.value}
-          </dd>
+    <dl className="grid grid-cols-2 divide-y divide-border border-y sm:grid-cols-3 xl:grid-cols-6">
+      {items.map(([label, value]) => (
+        <div key={label} className="px-6 py-4">
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+          {label === 'Average response time' && (
+            <dd className="text-xs text-muted-foreground">
+              {stats.response_sample_count} measured attempts
+            </dd>
+          )}
         </div>
       ))}
     </dl>

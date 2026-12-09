@@ -1,34 +1,13 @@
-import { CheckCircle2, AlertCircle, CircleDashed } from 'lucide-react'
-import { describeErrorCategory } from '@/features/deliveries/status-badges'
 import { absoluteTime, durationMs } from '@/lib/format'
-import type { DeliveryAttempt } from '@/lib/api/types'
+import type { HistoryAttempt } from './schemas'
 
-function AttemptOutcomeBadge({ outcome }: { outcome: DeliveryAttempt['outcome'] }) {
-  if (outcome === 'delivered') {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-        <CheckCircle2 className="size-3.5" aria-hidden="true" />
-        Delivered
-      </span>
-    )
-  }
-  if (outcome === 'failed') {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-        <AlertCircle className="size-3.5" aria-hidden="true" />
-        Failed
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      <CircleDashed className="size-3.5" aria-hidden="true" />
-      In flight
-    </span>
-  )
+const originLabels = {
+  initial: 'Initial attempt',
+  automatic_retry: 'Automatic retry',
+  manual_replay: 'Manual replay',
 }
 
-export function AttemptTimeline({ attempts }: { attempts: DeliveryAttempt[] }) {
+export function AttemptTimeline({ attempts }: { attempts: HistoryAttempt[] }) {
   if (attempts.length === 0) {
     return <p className="text-sm text-muted-foreground">No attempts yet.</p>
   }
@@ -37,44 +16,71 @@ export function AttemptTimeline({ attempts }: { attempts: DeliveryAttempt[] }) {
     <ol className="space-y-4">
       {attempts.map((attempt) => (
         <li key={attempt.id} className="rounded-lg border border-border">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-            <div className="flex items-center gap-2.5">
-              <span className="text-sm font-medium text-foreground">
-                Attempt {attempt.attempt_number}
-              </span>
-              <AttemptOutcomeBadge outcome={attempt.outcome} />
-            </div>
-            <span className="text-xs text-muted-foreground">
-              {attempt.request_started_at
-                ? `Sent ${absoluteTime(attempt.request_started_at)}`
-                : `Started ${absoluteTime(attempt.started_at)}`}
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2.5 text-sm">
+            <span className="font-medium">Attempt {attempt.attempt_number}</span>
+            <span className="text-muted-foreground">
+              {attempt.interruption_recovery
+                ? 'Interruption recovery'
+                : originLabels[attempt.origin]}
             </span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-3">
+            <span className="capitalize">{attempt.status}</span>
+          </header>
+          <dl className="grid grid-cols-1 gap-3 px-4 py-3 text-sm sm:grid-cols-3">
             <div>
-              <p className="text-xs text-muted-foreground">HTTP status</p>
-              <p className="font-mono text-sm text-foreground">
-                {attempt.http_status ?? '—'}
-              </p>
+              <dt className="text-xs text-muted-foreground">HTTP status</dt>
+              <dd>{attempt.http_status ?? 'Unavailable'}</dd>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Latency</p>
-              <p className="font-mono text-sm text-foreground">
-                {durationMs(attempt.duration_ms)}
-              </p>
+              <dt className="text-xs text-muted-foreground">Latency</dt>
+              <dd>
+                {attempt.duration_ms === null
+                  ? 'Unavailable'
+                  : durationMs(attempt.duration_ms)}
+              </dd>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Result</p>
-              <p className="text-sm text-foreground">
-                {describeErrorCategory(attempt.error_category) ??
-                  (attempt.outcome === 'delivered'
-                    ? 'Accepted'
-                    : attempt.outcome
-                      ? 'Failed'
-                      : 'Awaiting outcome')}
-              </p>
+              <dt className="text-xs text-muted-foreground">Result</dt>
+              <dd>
+                {attempt.error_detail ??
+                  (attempt.status === 'delivered' ? 'Accepted' : 'Awaiting outcome')}
+              </dd>
             </div>
-          </div>
+          </dl>
+          <details className="border-t px-4 py-2 text-xs">
+            <summary className="cursor-pointer">Attempt details</summary>
+            <dl className="mt-2 space-y-1">
+              <div>
+                <dt className="inline text-muted-foreground">Destination </dt>
+                <dd className="inline">{attempt.destination_origin ?? 'Unavailable'}</dd>
+              </div>
+              <div>
+                <dt className="inline text-muted-foreground">Started </dt>
+                <dd className="inline">{absoluteTime(attempt.started_at)}</dd>
+              </div>
+              <div>
+                <dt className="inline text-muted-foreground">Request sent </dt>
+                <dd className="inline">
+                  {attempt.request_started_at
+                    ? absoluteTime(attempt.request_started_at)
+                    : 'Unavailable'}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline text-muted-foreground">Completed </dt>
+                <dd className="inline">
+                  {attempt.completed_at
+                    ? absoluteTime(attempt.completed_at)
+                    : 'Unavailable'}
+                </dd>
+              </div>
+              {attempt.scheduled_retry_at && (
+                <div>
+                  <dt className="inline text-muted-foreground">Retry booked for </dt>
+                  <dd className="inline">{absoluteTime(attempt.scheduled_retry_at)}</dd>
+                </div>
+              )}
+            </dl>
+          </details>
         </li>
       ))}
     </ol>

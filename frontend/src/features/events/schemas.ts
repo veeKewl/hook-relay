@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { deliveryStatusSchema } from '@/features/deliveries/schemas'
+import {
+  deliveryStatusSchema,
+  effectiveStatusSchema,
+} from '@/features/deliveries/schemas'
 
 const jsonObjectTextSchema = z.string().refine(
   (value) => {
@@ -33,6 +36,9 @@ const eventSchema = z.object({
       id: z.string(),
       webhook_endpoint_id: z.string(),
       status: deliveryStatusSchema,
+      effective_status: effectiveStatusSchema.optional(),
+      next_retry_at: z.iso.datetime({ offset: true }).nullish(),
+      last_failure_reason: z.string().nullish(),
     }),
   ),
 })

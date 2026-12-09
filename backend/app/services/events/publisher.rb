@@ -56,13 +56,21 @@ module Events
     def fan_out(event)
       endpoints = @application.webhook_endpoints.where(status: "active").joins(:event_subscriptions)
         .where(event_subscriptions: { event_type: event.event_type })
-        .select(:id, :destination_url).distinct
+        .select(:id, :destination_url, :destination_revision, :retries_enabled, :max_attempts, :initial_delay_seconds, :max_delay_seconds).distinct
 
+      policy = Deliveries::RetryPolicy.read(@application)
       Delivery.with_connection do |connection|
         connection.execute(<<~SQL)
-          INSERT INTO deliveries (id, event_id, webhook_endpoint_id, application_id, status, destination_url, created_at, updated_at)
+          INSERT INTO deliveries (id, event_id, webhook_endpoint_id, application_id, status, destination_url,
+            original_destination_revision, engine_version, work_kind, work_generation, work_due_at, policy_snapshot, created_at, updated_at)
           SELECT gen_random_uuid(), #{connection.quote(event.id)}, subscribers.id, #{connection.quote(event.application_id)},
-            'pending', subscribers.destination_url, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            'pending', subscribers.destination_url, subscribers.destination_revision, 6, 'initial', 1, CURRENT_TIMESTAMP,
+            jsonb_build_object(
+              'enabled', COALESCE(subscribers.retries_enabled, #{connection.quote(policy.fetch("enabled"))}),
+              'max_attempts', COALESCE(subscribers.max_attempts, #{connection.quote(policy.fetch("max_attempts"))}),
+              'initial_delay_seconds', COALESCE(subscribers.initial_delay_seconds, #{connection.quote(policy.fetch("initial_delay_seconds"))}),
+              'max_delay_seconds', COALESCE(subscribers.max_delay_seconds, #{connection.quote(policy.fetch("max_delay_seconds"))})
+            ), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
           FROM (#{endpoints.to_sql}) AS subscribers
           ON CONFLICT (event_id, webhook_endpoint_id) DO NOTHING
         SQL

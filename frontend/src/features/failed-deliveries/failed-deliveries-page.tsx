@@ -1,129 +1,119 @@
-import { useState } from 'react'
+import { z } from 'zod'
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import type { ColumnDef } from '@tanstack/react-table'
-import { AlertOctagon, RotateCw } from 'lucide-react'
-import { toast } from 'sonner'
+import { AlertOctagon } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
-import { ApplicationSwitcher, ALL_APPLICATIONS } from '@/components/application-switcher'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
-import { DeliveryStatusBadge } from '@/components/status-badge'
-import { EventTypeBadge } from '@/features/events/event-type-badge'
-import { MockDeliveryDetailSheet } from '@/features/failed-deliveries/mock-delivery-detail-sheet'
-import { useApplications } from '@/hooks/use-applications'
-import { useDeliveries, useReplayDelivery } from '@/hooks/use-deliveries'
-import { useApplicationsMap } from '@/hooks/use-applications-map'
-import { useEndpoints } from '@/hooks/use-endpoints'
-import { useEvents } from '@/hooks/use-events'
-import { useUiStore } from '@/stores/ui-store'
-import type { Delivery } from '@/lib/types'
-import { relativeTime, truncateMiddle } from '@/lib/format'
+import { Input } from '@/components/ui/input'
+import { DeliveryReportFilters } from '@/components/delivery-report-filters'
+import { DeliveryDetailSheet } from '@/features/deliveries/delivery-detail-sheet'
+import { ReplayDialog } from '@/features/deliveries/replay-dialog'
+import { DeliveryStatusBadge } from '@/features/deliveries/status-badges'
+import type { DeliverySummary } from '@/features/deliveries/schemas'
+import { useEventTypes } from '@/features/endpoints/queries'
+import { absoluteTime } from '@/lib/format'
+import type { FailureFilters } from '@/lib/api/failed-deliveries'
+import { useFailedDeliveries } from './queries'
 
 export function FailedDeliveriesPage() {
-  const { data: applications } = useApplications()
-  const selectedApplicationId = useUiStore((s) => s.selectedApplicationId)
-  const setSelectedApplicationId = useUiStore((s) => s.setSelectedApplicationId)
-  const [openDeliveryId, setOpenDeliveryId] = useState<string | null>(null)
-  const replay = useReplayDelivery()
+  const [filters, setFilters] = useState<FailureFilters>({})
+  const [detail, setDetail] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [searchError, setSearchError] = useState('')
+  const [confirmation, setConfirmation] = useState<string[] | null>(null)
+  const rows = useFailedDeliveries(filters)
+  const eventTypes = useEventTypes()
 
-  const applicationFilter = selectedApplicationId ?? ALL_APPLICATIONS
-  const { data: allDeliveries, isLoading } = useDeliveries({
-    applicationId: applicationFilter === ALL_APPLICATIONS ? undefined : applicationFilter,
-  })
-  // Keep a delivery visible through a replay in progress — it only drops off
-  // this list once it resolves to delivered, not the instant retrying begins.
-  const deliveries = (allDeliveries ?? []).filter((d) => d.status !== 'delivered')
-
-  const applicationsMap = useApplicationsMap()
-  const { data: endpoints } = useEndpoints()
-  const { data: events } = useEvents()
-  const endpointsMap = new Map((endpoints ?? []).map((e) => [e.id, e]))
-  const eventsMap = new Map((events ?? []).map((e) => [e.id, e]))
-
-  async function handleReplay(delivery: Delivery) {
-    await replay.mutateAsync(delivery.id)
-    toast.info('Replay dispatched — watch the new attempt in the delivery detail.')
+  function applyFilters(next: FailureFilters) {
+    setSelected([])
+    setFilters(next)
   }
 
-  const columns: ColumnDef<Delivery>[] = [
+  function applySearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = new FormData(event.currentTarget).get('search')
+    if (typeof value !== 'string') return
+    const search = value.trim()
+    if (search && !z.uuid().safeParse(search).success) {
+      setSearchError('Enter the exact UUID of a delivery or event.')
+      return
+    }
+    setSearchError('')
+    applyFilters({ ...filters, search: search || undefined })
+  }
+
+  const columns: ColumnDef<DeliverySummary>[] = [
+    {
+      id: 'select',
+      header: 'Select',
+      cell: ({ row: { original: delivery } }) => (
+        <input
+          type="checkbox"
+          aria-label={`Select delivery ${delivery.id}`}
+          checked={selected.includes(delivery.id)}
+          disabled={
+            !selected.includes(delivery.id) &&
+            (!delivery.replay_eligibility.eligible || selected.length === 50)
+          }
+          onChange={(e) =>
+            setSelected((prior) =>
+              e.target.checked
+                ? [...prior, delivery.id]
+                : prior.filter((id) => id !== delivery.id),
+            )
+          }
+        />
+      ),
+    },
     {
       id: 'event',
       header: 'Event',
-      cell: ({ row }) => {
-        const event = eventsMap.get(row.original.eventId)
-        return event ? (
-          <EventTypeBadge type={event.type} />
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )
-      },
-    },
-    {
-      id: 'application',
-      header: 'Application',
-      cell: ({ row }) => (
-        <span className="text-sm text-foreground">
-          {applicationsMap.get(row.original.applicationId) ?? '—'}
-        </span>
+      cell: ({ row: { original: delivery } }) => (
+        <Link className="underline" to={`/events?id=${delivery.event_id}`}>
+          {delivery.event_type}
+        </Link>
       ),
     },
     {
       id: 'endpoint',
       header: 'Endpoint',
-      cell: ({ row }) => {
-        const endpoint = endpointsMap.get(row.original.endpointId)
-        return (
-          <span className="font-mono text-xs text-muted-foreground">
-            {endpoint ? truncateMiddle(endpoint.url, 30) : '—'}
-          </span>
-        )
-      },
+      cell: ({ row: { original: delivery } }) => (
+        <Link className="underline" to={`/endpoints?id=${delivery.webhook_endpoint_id}`}>
+          {delivery.endpoint_name ?? 'Endpoint'}
+        </Link>
+      ),
     },
     {
       id: 'reason',
-      header: 'Last error',
-      cell: ({ row }) => {
-        const lastAttempt = row.original.attempts[row.original.attempts.length - 1]
-        return (
-          <span className="text-sm text-muted-foreground">
-            {lastAttempt?.errorReason ?? '—'}
-          </span>
-        )
-      },
+      header: 'Last failure',
+      cell: ({ row: { original: delivery } }) => (
+        <div className="max-w-sm text-sm">
+          {delivery.last_failure_reason?.message ?? 'Unavailable'}
+          {delivery.last_terminal_failed_at && (
+            <div className="text-xs text-muted-foreground">
+              {absoluteTime(delivery.last_terminal_failed_at)}
+            </div>
+          )}
+        </div>
+      ),
     },
+    { accessorKey: 'attempts_count', header: 'Attempts' },
     {
       accessorKey: 'status',
       header: 'Status',
       cell: ({ row }) => <DeliveryStatusBadge status={row.original.status} />,
     },
     {
-      accessorKey: 'updatedAt',
-      header: 'Last activity',
+      id: 'inspect',
+      header: 'Delivery',
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {relativeTime(row.original.updatedAt)}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => (
-        <div onClick={(e) => e.stopPropagation()}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={
-              replay.isPending ||
-              row.original.status === 'pending' ||
-              row.original.status === 'retrying'
-            }
-            onClick={() => handleReplay(row.original)}
-          >
-            <RotateCw className="size-3.5" />
-            Replay
-          </Button>
-        </div>
+        <Button size="sm" variant="outline" onClick={() => setDetail(row.original.id)}>
+          Inspect
+        </Button>
       ),
     },
   ]
@@ -132,40 +122,122 @@ export function FailedDeliveriesPage() {
     <div className="pb-12">
       <PageHeader
         title="Failed deliveries"
-        description="Deliveries that exhausted their retries. Inspect and replay them here."
+        description="Inspect terminal failures and follow replay progress."
       />
-      <p className="px-6 pt-3 text-xs font-medium text-warning sm:px-8">
-        Demo data — this page is simulated, not your real Deliveries.
-      </p>
-      <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
-        <ApplicationSwitcher
-          applications={applications ?? []}
-          value={applicationFilter}
-          onChange={setSelectedApplicationId}
-          allowAll
-        />
-      </div>
-      <div className="px-6 pb-6 sm:px-8">
-        <div className="rounded-lg border border-border">
-          <DataTable
-            columns={columns}
-            data={deliveries ?? []}
-            isLoading={isLoading}
-            onRowClick={(d) => setOpenDeliveryId(d.id)}
-            emptyState={
-              <EmptyState
-                icon={AlertOctagon}
-                title="No failed deliveries"
-                description="Everything is delivering successfully right now."
-              />
+      <DeliveryReportFilters
+        filters={filters}
+        onChange={(next) => applyFilters({ ...filters, ...next })}
+      >
+        <label className="grid gap-1 text-sm">
+          Event type
+          <select
+            className="h-9 rounded-md border bg-background px-2"
+            value={filters.event_type ?? ''}
+            onChange={(e) =>
+              applyFilters({ ...filters, event_type: e.target.value || undefined })
             }
-          />
+          >
+            <option value="">All event types</option>
+            {eventTypes.data?.data.map((type) => (
+              <option value={type} key={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Status
+          <select
+            className="h-9 rounded-md border bg-background px-2"
+            value={filters.status ?? ''}
+            onChange={(e) =>
+              applyFilters({
+                ...filters,
+                status:
+                  e.target.value === 'failed' || e.target.value === 'replay_in_progress'
+                    ? e.target.value
+                    : undefined,
+              })
+            }
+          >
+            <option value="">All failure states</option>
+            <option value="failed">Failed</option>
+            <option value="replay_in_progress">Replay in progress</option>
+          </select>
+        </label>
+      </DeliveryReportFilters>
+      <div className="space-y-3 px-6 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <form className="flex gap-2" onSubmit={applySearch}>
+            <Input
+              type="search"
+              aria-label="Delivery or event ID"
+              placeholder="Exact delivery or event ID"
+              name="search"
+            />
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
+          </form>
+          <Button
+            onClick={() => setConfirmation([...selected])}
+            disabled={!selected.length}
+          >
+            Replay selected{selected.length ? ` (${selected.length})` : ''}
+          </Button>
         </div>
+        {searchError && (
+          <p className="text-sm text-destructive" role="alert">
+            {searchError}
+          </p>
+        )}
+        {rows.isError ? (
+          <ErrorState
+            title="Could not load failed deliveries"
+            description={rows.error.message}
+            onRetry={() => rows.refetch()}
+          />
+        ) : (
+          <div className="rounded-lg border">
+            <DataTable
+              columns={columns}
+              data={rows.data?.pages.flatMap((page) => page.data) ?? []}
+              isLoading={rows.isLoading}
+              emptyState={
+                <EmptyState
+                  icon={AlertOctagon}
+                  title="No matching failed deliveries"
+                  description="Change your filters or check back after new delivery activity."
+                />
+              }
+            />
+          </div>
+        )}
+        {rows.hasNextPage && (
+          <Button
+            variant="outline"
+            onClick={() => void rows.fetchNextPage()}
+            disabled={rows.isFetchingNextPage}
+          >
+            Load more
+          </Button>
+        )}
       </div>
-      <MockDeliveryDetailSheet
-        deliveryId={openDeliveryId}
-        onOpenChange={(open) => !open && setOpenDeliveryId(null)}
+      <DeliveryDetailSheet
+        deliveryId={detail}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null)
+        }}
       />
+      {confirmation && (
+        <ReplayDialog
+          ids={confirmation}
+          onClose={() => {
+            setConfirmation(null)
+            setSelected([])
+          }}
+        />
+      )}
     </div>
   )
 }

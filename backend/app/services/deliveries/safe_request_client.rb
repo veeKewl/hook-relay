@@ -9,20 +9,25 @@ module Deliveries
     TOTAL_TIMEOUT = 10
     DNS_TIMEOUT = 2
     MAX_RESPONSE_BYTES = 4096
+    TRANSIENT_CONNECTION_ERRORS = [
+      Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ECONNABORTED, Errno::EHOSTUNREACH,
+      Errno::ENETUNREACH, Errno::ETIMEDOUT, Errno::EPIPE
+    ].freeze
     Result = Struct.new(:outcome, :http_status, :duration_ms, :error_category, :response_excerpt,
-      :request_started_at, keyword_init: true)
+      :request_started_at, :observed_at, :retry_after_seconds, :transient, keyword_init: true)
 
-    def self.call(url:, headers:, body:, resolver: nil, before_send: nil, on_close: nil)
-      new(url: url, headers: headers, body: body, resolver: resolver, before_send: before_send, on_close: on_close).call
+    def self.call(url:, headers:, body:, resolver: nil, before_send: nil, on_close: nil, capture_excerpt: DeliveryHistory.legacy_enabled?)
+      new(url: url, headers: headers, body: body, resolver: resolver, before_send: before_send, on_close: on_close, capture_excerpt: capture_excerpt).call
     end
 
-    def initialize(url:, headers:, body:, resolver:, before_send:, on_close:)
+    def initialize(url:, headers:, body:, resolver:, before_send:, on_close:, capture_excerpt:)
       @url = url
       @headers = headers
       @body = body
       @resolver = resolver
       @before_send = before_send
       @on_close = on_close
+      @capture_excerpt = capture_excerpt
     end
 
     def call
@@ -38,17 +43,21 @@ module Deliveries
         send_request(uri, ip)
       end
     rescue Timeout::Error, Net::WriteTimeout
-      failed("timeout")
+      failed("timeout", transient: true)
     rescue URI::Error, ArgumentError
       failed("unsafe_destination")
     rescue OpenSSL::SSL::SSLError
       failed("tls_error")
     rescue Resolv::ResolvError, SocketError
-      failed("dns_failure")
+      failed(@temporary_dns_failure ? "transient_dns" : "dns_failure", transient: @temporary_dns_failure)
     rescue Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, EOFError
       failed("invalid_response")
+    rescue *TRANSIENT_CONNECTION_ERRORS
+      failed("connection_failed", transient: true)
     rescue IOError, SystemCallError
       failed("connection_failed")
+    ensure
+      @on_close&.call(nil) unless @transport_entered
     end
 
     private
@@ -56,14 +65,26 @@ module Deliveries
     def resolve_address(uri)
       host = uri.hostname
       literal = DestinationSafety.literal_ip(host)
-      resolver = @resolver || Resolv.new([ Resolv::Hosts.new, Resolv::DNS.new.tap { |dns| dns.timeouts = DNS_TIMEOUT } ])
-      addresses = literal ? [ literal.to_s ] : resolver.getaddresses(host)
+      resolver = @resolver || system_resolver
+      addresses = literal ? [ literal.to_s ] : Timeout.timeout(DNS_TIMEOUT, Resolv::ResolvTimeout) { resolver.getaddresses(host) }
+      raise Resolv::ResolvError if addresses.empty?
       development = DestinationSafety.dev_allowed_host?(host, uri.port)
       addresses.filter_map { |address| DestinationSafety.literal_ip(address) }
         .find { |address| DestinationSafety.allowed_ip?(address, development: development) }
+    rescue Resolv::ResolvTimeout
+      @temporary_dns_failure = true
+      raise Resolv::ResolvError
+    end
+
+    def system_resolver
+      settings = Resolv::DNS::Config.default_config_hash.merge(raise_timeout_errors: true)
+      dns = Resolv::DNS.new(settings)
+      dns.timeouts = DNS_TIMEOUT
+      Resolv.new([ Resolv::Hosts.new, dns ])
     end
 
     def send_request(uri, ip)
+      @transport_entered = true
       http = Net::HTTP.new(uri.hostname, uri.port, nil)
       http.ipaddr = ip.to_s
       http.use_ssl = uri.scheme == "https"
@@ -89,7 +110,11 @@ module Deliveries
           raise Net::HTTPBadResponse unless response.code.match?(/\A[2-5]\d\d\z/)
 
           @http_status = response.code.to_i
-          throw :response_complete unless DeliveryHistory.legacy_enabled?
+          @observed_at = Time.current
+          if [ 429, 503 ].include?(@http_status)
+            @retry_after_seconds = RetryAfter.seconds(response.get_fields("retry-after"), @observed_at)
+          end
+          throw :response_complete unless @capture_excerpt
 
           response.read_body do |chunk|
             excerpt << chunk.b.byteslice(0, MAX_RESPONSE_BYTES - excerpt.bytesize)
@@ -110,7 +135,7 @@ module Deliveries
     end
 
     def legacy_excerpt(excerpt)
-      excerpt.force_encoding(Encoding::UTF_8).scrub if DeliveryHistory.legacy_enabled?
+      excerpt.force_encoding(Encoding::UTF_8).scrub if @capture_excerpt
     end
 
     def remaining
@@ -122,11 +147,12 @@ module Deliveries
 
     def result(**attributes)
       Result.new(**attributes, http_status: @http_status, request_started_at: @request_started_at,
+        observed_at: @observed_at || Time.current, retry_after_seconds: @retry_after_seconds,
         duration_ms: ((monotonic_now - @started) * 1000).round)
     end
 
-    def failed(category)
-      result(outcome: "failed", error_category: category)
+    def failed(category, transient: false)
+      result(outcome: "failed", error_category: category, transient: transient)
     end
 
     def monotonic_now
