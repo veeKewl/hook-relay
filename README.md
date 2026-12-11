@@ -5,8 +5,6 @@ publish events through HookRelay's API; HookRelay delivers those events asynchro
 to subscribed endpoints, retries failed deliveries, keeps a full delivery history, and
 gives engineers the tools to monitor and troubleshoot every webhook that goes out.
 
-This is a public portfolio project built to demonstrate senior-level engineering
-practices across architecture, testing, security, and deployment.
 
 ## Planned capabilities
 
