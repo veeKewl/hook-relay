@@ -5,6 +5,9 @@ module Api
       include CursorPaginatable
 
       def index
+        retire_legacy_filter!("/api/v4/endpoints", :application_id)
+        return if performed?
+
         scope = Current.workspace.webhook_endpoints
                         .where(status: params[:status].presence || "active")
         scope = scope.where(application_id: params[:application_id]) if params[:application_id].present?
@@ -25,6 +28,8 @@ module Api
         failed_record = nil
 
         ActiveRecord::Base.transaction do
+          application.lock!
+          AdmissionUsage.check_endpoint!(application)
           unless endpoint.save
             failed_record = endpoint
             raise ActiveRecord::Rollback
@@ -37,6 +42,7 @@ module Api
               raise ActiveRecord::Rollback
             end
           end
+          AuditRecord.record_operator!(action: "endpoint.create", target_id: endpoint.id, application:)
         end
 
         if failed_record
@@ -44,6 +50,11 @@ module Api
         else
           render json: { data: serialize_with_secret(endpoint) }, status: :created
         end
+      rescue AdmissionUsage::Denied => error
+        response.headers["Retry-After"] = error.retry_after.to_s if error.retry_after
+        render_error(:quota_exceeded, "Endpoint creation limit reached", status: :too_many_requests)
+      rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError, ActiveRecord::ConnectionFailed
+        render_error(:admission_unavailable, "Endpoint creation temporarily unavailable", status: :service_unavailable)
       end
 
       def show
@@ -54,7 +65,14 @@ module Api
       def update
         endpoint = find_endpoint!
 
-        if endpoint.update(endpoint_params)
+        saved = endpoint.with_lock do
+          next false unless endpoint.update(endpoint_params)
+
+          AuditRecord.record_operator!(action: "endpoint.update", target_id: endpoint.id,
+            application: endpoint.application)
+          true
+        end
+        if saved
           render json: { data: serialize(endpoint) }
         else
           render_validation_errors(endpoint)
@@ -63,7 +81,11 @@ module Api
 
       def rotate_secret
         endpoint = find_endpoint!
-        endpoint.rotate_secret!
+        endpoint.with_lock do
+          endpoint.rotate_secret!
+          AuditRecord.record_operator!(action: "endpoint.secret.rotate", target_id: endpoint.id,
+            application: endpoint.application)
+        end
         render json: { data: serialize_with_secret(endpoint) }
       end
 

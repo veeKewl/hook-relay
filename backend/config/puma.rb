@@ -37,3 +37,8 @@ plugin :tmp_restart
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+
+if ENV["RAILS_ENV"] == "production"
+  first_data_timeout 10
+  force_shutdown_after 25
+end

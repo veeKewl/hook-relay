@@ -16,6 +16,8 @@ docker-compose.override.yml
 
 .agents/
 .claude/
-.github/
+.github/*
+!.github/workflows/
+
 .impeccable/
 .specify/

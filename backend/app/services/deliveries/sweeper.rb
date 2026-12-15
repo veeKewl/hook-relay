@@ -2,6 +2,7 @@ module Deliveries
   class Sweeper
     POLL_INTERVAL = 5
     ENQUEUE_DEDUP_WINDOW = 15.seconds
+    RETENTION_INTERVAL = 5.minutes
     BATCH_SIZE = 100
 
     class << self
@@ -19,6 +20,7 @@ module Deliveries
         return if @threads&.any?(&:alive?)
 
         @running = true
+        @retention_due_at = nil
         @threads = [ Thread.new { run_loop(:dispatch) }, Thread.new { run_loop(:expire) } ]
       end
 
@@ -76,11 +78,20 @@ module Deliveries
         while @running
           begin
             public_send(action)
+            schedule_retention if action == :dispatch
           rescue StandardError => error
             log_error(action, error)
           end
           sleep POLL_INTERVAL if @running
         end
+      end
+
+      def schedule_retention
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        return if @retention_due_at && now < @retention_due_at
+        return unless in_rails { Retention::Cleanup.maintenance_enabled? }
+
+        @retention_due_at = now + RETENTION_INTERVAL.to_f if RetentionCleanupJob.perform_async
       end
 
       def in_rails(&block)

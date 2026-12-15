@@ -83,3 +83,32 @@ it('shows the exact stored numbers from the event detail response', async () => 
     ),
   ).toBeInTheDocument()
 })
+
+it('explains why an expired payload cannot be viewed or replayed', async () => {
+  vi.spyOn(eventsApi, 'getEvent').mockResolvedValue({
+    data: {
+      id: 'evt_expired',
+      application_id: 'app_1',
+      event_type: 'task.completed',
+      payload: {},
+      payload_json: '{}',
+      payload_expired_at: new Date().toISOString(),
+      idempotency_key: null,
+      created_at: new Date().toISOString(),
+      deliveries: [],
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <EventDetailSheet eventId="evt_expired" onOpenChange={() => {}} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  expect(
+    await screen.findByText(/payload expired under the retention policy/i),
+  ).toBeInTheDocument()
+  expect(screen.queryByText('{}')).toBeNull()
+})

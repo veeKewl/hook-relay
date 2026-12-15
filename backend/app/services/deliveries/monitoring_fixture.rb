@@ -1,7 +1,11 @@
 module Deliveries
   class MonitoringFixture
     def initialize(workspace, deep:)
-      raise ArgumentError, "Monitoring fixtures are development-only" unless Rails.env.development?
+      rehearsal = Rails.env.production? && ENV["HOOKRELAY_REHEARSAL"] == "1" &&
+        workspace.name.start_with?("Phase 7 history rehearsal ")
+      unless Rails.env.development? || rehearsal
+        raise ArgumentError, "Monitoring fixtures require development or a disposable history rehearsal"
+      end
 
       @workspace = workspace
       @deep = deep

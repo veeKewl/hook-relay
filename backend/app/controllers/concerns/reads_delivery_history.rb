@@ -7,6 +7,9 @@ module ReadsDeliveryHistory
   end
 
   def index
+    retire_legacy_filter!("/api/v3/deliveries", :application_id, :event_id, :webhook_endpoint_id)
+    return if performed?
+
     scope = Current.workspace.deliveries
     scope = scope.where(application_id: params[:application_id]) if params[:application_id].present?
     scope = scope.where(event_id: params[:event_id]) if params[:event_id].present?

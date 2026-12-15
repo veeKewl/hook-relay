@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Inspect only a reviewed HookRelay Compose project."""
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from recovery_support import compose, in_postgres, output, read_settings, run, utc_now
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--env-file", required=True, type=Path)
+    args = parser.parse_args()
+    settings = read_settings(args.env_file)
+    project = "hookrelay-prod-rehearsal" if settings.get("HOOKRELAY_REHEARSAL") == "1" else "hookrelay-prod"
+    stack = compose(args.env_file, project)
+    run(stack + ["ps"])
+    containers = output(stack + ["ps", "--status", "running", "-q"]).splitlines()
+    if containers:
+        run(["docker", "stats", "--no-stream", *containers])
+    run(["df", "-h", settings["HOOKRELAY_DATA_DIR"]])
+    run(stack + ["exec", "-T", "postgres", "df", "-h", "/var/lib/postgresql/data"])
+    run(stack + ["exec", "-T", "redis", "df", "-h", "/data"])
+    query = """
+SELECT coalesce(count(*) FILTER (WHERE work_due_at < CURRENT_TIMESTAMP), 0) AS overdue,
+       coalesce(round(extract(epoch FROM CURRENT_TIMESTAMP -
+                (min(work_due_at) FILTER (WHERE work_due_at < CURRENT_TIMESTAMP)))), 0) AS oldest_due_seconds,
+       count(*) FILTER (WHERE status = 'failed') AS failed
+FROM deliveries
+"""
+    try:
+        run(in_postgres(stack, "backup", "psql", "-Xc", query))
+    except subprocess.CalledProcessError:
+        print("Delivery counters unavailable", file=sys.stderr)
+    staging = settings.get("HOOKRELAY_BACKUP_STAGING_DIR")
+    if staging:
+        status_file = Path(staging) / "last-success.json"
+        if status_file.is_file():
+            status = json.loads(status_file.read_text())
+            snapshot = dt.datetime.fromisoformat(status["snapshot_at"])
+            age = utc_now() - snapshot
+            print(f"Latest verified snapshot age: {age.total_seconds() / 3600:.1f} hours")
+            if age > dt.timedelta(hours=24):
+                print("Backup age threshold exceeded", file=sys.stderr)
+        else:
+            print("No verified backup manifest", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

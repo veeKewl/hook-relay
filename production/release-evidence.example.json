@@ -1,0 +1,19 @@
+{
+  "source_revision": "replace-with-reviewed-40-character-commit",
+  "image_digests": {},
+  "config_hash": "replace-with-verified-configuration-sha256",
+  "gate_observations": {
+    "automated_checks": {
+      "status": "unverified",
+      "owner": "release maintainer",
+      "observed_at": null,
+      "evidence_paths": []
+    }
+  },
+  "owner": "release maintainer",
+  "observed_at": null,
+  "schema_version": "replace-with-verified-migration-version",
+  "backup_reference": null,
+  "evidence_paths": [],
+  "decision": "hold"
+}

@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Verify rejection of unsafe restore inputs without a Docker connection."""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from recovery_support import ObjectStore, digest, utc_now, verify_object
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    ciphertext = root / "fixture.dump.age"
+    ciphertext.write_bytes(b"synthetic ciphertext fixture")
+    object_id = "20261210T000000Z-012345abcdef"
+    manifest = {
+        "object_id": object_id, "checksum": digest(ciphertext),
+        "object_size": ciphertext.stat().st_size, "schema_version": "20261210010000",
+        "recovery_key_ids": ["test"], "artifact_ids": ["fixture"], "upload_verified_at": utc_now().isoformat(),
+    }
+    verify_object(ciphertext, manifest, object_id)
+    ciphertext.write_bytes(b"corrupted ciphertext fixture")
+    try:
+        verify_object(ciphertext, manifest, object_id)
+    except ValueError:
+        pass
+    else:
+        sys.exit("Accepted corrupted ciphertext")
+
+    store = root / "store"
+    store.mkdir()
+    data = root / "data"
+    data.mkdir()
+    (data / "postgres").mkdir()
+    settings = {"HOOKRELAY_BACKUP_STORE": "local", "HOOKRELAY_BACKUP_LOCAL_DIR": str(store),
+                "HOOKRELAY_DATA_DIR": str(data), "HOOKRELAY_REHEARSAL": "1"}
+    local = ObjectStore(settings, "writer")
+    local.upload(ciphertext, "fixture.dump.age")
+    assert digest(store / ciphertext.name) == digest(ciphertext)
+    try:
+        ObjectStore(dict(settings, HOOKRELAY_REHEARSAL="0"), "writer")
+    except ValueError:
+        pass
+    else:
+        sys.exit("Allowed same-host production backup")
+
+    restore = Path(__file__).with_name("restore")
+    env = root / "fixture.env"
+    env.write_text("\n".join(f"{key}={value}" for key, value in settings.items()))
+    command = [str(restore), "--env-file", str(env), "--backup-id", object_id, "--verify-only", "--project"]
+    for project in ("hookrelay-prod", "hookrelay-restore-unmarked"):
+        assert subprocess.run([*command, project], capture_output=True).returncode != 0
+    (data / ".hookrelay-restore-only").touch()
+    assert subprocess.run([*command, "hookrelay-restore-no-key"], capture_output=True).returncode != 0
+print("Recovery checks rejected corrupt ciphertext, production targets, missing restore markers and missing keys.")

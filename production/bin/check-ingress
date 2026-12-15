@@ -1,0 +1,61 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 4 ]]; then
+  printf 'Usage: %s {gated|public} CA_CERT HTTPS_PORT OPERATOR_PORT\n' "$0" >&2
+  exit 2
+fi
+mode="$1"
+ca="$2"
+public_port="$3"
+operator_port="$4"
+[[ "$mode" == gated || "$mode" == public ]]
+[[ "$public_port" =~ ^[0-9]+$ && "$operator_port" =~ ^[0-9]+$ ]]
+[[ "$public_port" != 443 && "$operator_port" != 443 ]]
+[[ -r "$ca" ]]
+
+request() {
+  local expected="$1" host="$2" method="$3" target="$4" status
+  shift 4
+  status="$(curl --silent --show-error --noproxy '*' --path-as-is --max-time 8 \
+    --cacert "$ca" --resolve "$host:$public_port:127.0.0.1" \
+    --output /dev/null --write-out '%{http_code}' --request "$method" \
+    "https://$host:$public_port$target" "$@")"
+  if [[ "$status" != "$expected" ]]; then
+    printf '%s %s %s returned %s (expected %s)\n' "$host" "$method" "$target" "$status" "$expected" >&2
+    exit 1
+  fi
+}
+
+demo=demo.hookrelay.test
+publish=publish.hookrelay.test
+if [[ "$mode" == gated ]]; then
+  request 503 "$demo" GET /
+  request 503 "$publish" POST /api/v1/events
+else
+  request 200 "$demo" GET /
+  request 404 "$demo" POST /api/v1/events
+  request 404 "$demo" GET /api/v1/health
+  request 401 "$publish" POST /api/v1/events \
+    -H 'Content-Type: application/json' --data '{}'
+  for target in /api/v1/health /api/v1/readiness /api/v1/operator/session /api/v1/applications; do
+    request 404 "$publish" GET "$target" -H 'X-HookRelay-Private-Proxy: invalid' \
+      -H "X-Forwarded-Host: 127.0.0.1:$operator_port"
+  done
+  for target in /api/v1/events/ /api/v1/%65vents /api/v1//events /api/v1/events?extra=1; do
+    request 404 "$publish" POST "$target"
+  done
+  curl --silent --show-error --noproxy '*' --fail --max-time 8 --head --cacert "$ca" \
+    --resolve "$demo:$public_port:127.0.0.1" "https://$demo:$public_port/" |
+    grep -qi "content-security-policy:.*connect-src 'none'"
+fi
+
+status="$(curl --silent --show-error --noproxy '*' --max-time 8 --cacert "$ca" \
+  --output /dev/null --write-out '%{http_code}' "https://127.0.0.1:$operator_port/api/v1/health")"
+[[ "$status" == 200 ]]
+if curl --silent --noproxy '*' --max-time 5 --cacert "$ca" \
+  --resolve "unknown.hookrelay.test:$public_port:127.0.0.1" "https://unknown.hookrelay.test:$public_port/" >/dev/null; then
+  printf 'Unknown public hostname accepted\n' >&2
+  exit 1
+fi
+printf 'Verified %s ingress over trusted rehearsal TLS\n' "$mode"

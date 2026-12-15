@@ -47,6 +47,41 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: admission_usages; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admission_usages (
+    id bigint NOT NULL,
+    scope character varying NOT NULL,
+    "window" timestamp(6) without time zone NOT NULL,
+    application_id uuid,
+    workspace_id uuid,
+    event_count bigint DEFAULT 0 NOT NULL,
+    payload_bytes bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT admission_usages_nonnegative CHECK (((event_count >= 0) AND (payload_bytes >= 0)))
+);
+
+
+--
+-- Name: admission_usages_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.admission_usages_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: admission_usages_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.admission_usages_id_seq OWNED BY public.admission_usages.id;
+
+
+--
 -- Name: application_api_keys; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -95,6 +130,24 @@ CREATE TABLE public.ar_internal_metadata (
     value character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: audit_records; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.audit_records (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid,
+    application_id uuid,
+    actor_kind character varying(40) NOT NULL,
+    actor_id character varying(100) NOT NULL,
+    action character varying(80) NOT NULL,
+    target_id character varying(80),
+    created_at timestamp(6) without time zone NOT NULL,
+    outcome character varying(40) NOT NULL,
+    request_id character varying(100)
 );
 
 
@@ -219,7 +272,93 @@ CREATE TABLE public.events (
     payload jsonb NOT NULL,
     idempotency_key character varying,
     created_at timestamp(6) without time zone NOT NULL,
+    payload_expired_at timestamp(6) without time zone,
+    payload_size_bytes integer,
     CONSTRAINT events_payload_object CHECK ((jsonb_typeof(payload) = 'object'::text))
+);
+
+
+--
+-- Name: operator_login_windows; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operator_login_windows (
+    id bigint NOT NULL,
+    bucket character varying(12) NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    failures integer DEFAULT 0 NOT NULL
+);
+
+
+--
+-- Name: operator_login_windows_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.operator_login_windows_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: operator_login_windows_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.operator_login_windows_id_seq OWNED BY public.operator_login_windows.id;
+
+
+--
+-- Name: operator_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operator_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    selected_workspace_id uuid,
+    token_digest character varying(64) NOT NULL,
+    credential_version bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    last_seen_at timestamp(6) without time zone NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    revoked_at timestamp(6) without time zone
+);
+
+
+--
+-- Name: operators; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operators (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    normalized_email character varying(254) NOT NULL,
+    password_digest character varying NOT NULL,
+    disabled_at timestamp(6) without time zone,
+    credential_version bigint DEFAULT 0 NOT NULL,
+    operations_maintainer boolean DEFAULT false NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT operators_credential_version_nonnegative CHECK ((credential_version >= 0))
+);
+
+
+--
+-- Name: publish_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.publish_receipts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    application_id uuid NOT NULL,
+    event_id uuid NOT NULL,
+    idempotency_key character varying NOT NULL,
+    accepted_at timestamp(6) without time zone NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    canonical_digest character varying NOT NULL,
+    key_version integer NOT NULL,
+    algorithm_version integer NOT NULL,
+    response_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT publish_receipts_valid_window CHECK ((((octet_length((idempotency_key)::text) >= 1) AND (octet_length((idempotency_key)::text) <= 255)) AND (key_version > 0) AND (algorithm_version > 0) AND (expires_at = (accepted_at + '90 days'::interval))))
 );
 
 
@@ -259,16 +398,52 @@ CREATE TABLE public.webhook_endpoints (
 
 
 --
+-- Name: workspace_memberships; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workspace_memberships (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    granted_at timestamp(6) without time zone NOT NULL,
+    revoked_at timestamp(6) without time zone,
+    CONSTRAINT workspace_memberships_revocation_order CHECK (((revoked_at IS NULL) OR (revoked_at >= granted_at)))
+);
+
+
+--
 -- Name: workspaces; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.workspaces (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     name character varying NOT NULL,
-    api_token character varying NOT NULL,
+    api_token character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
+
+
+--
+-- Name: admission_usages id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admission_usages ALTER COLUMN id SET DEFAULT nextval('public.admission_usages_id_seq'::regclass);
+
+
+--
+-- Name: operator_login_windows id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_login_windows ALTER COLUMN id SET DEFAULT nextval('public.operator_login_windows_id_seq'::regclass);
+
+
+--
+-- Name: admission_usages admission_usages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admission_usages
+    ADD CONSTRAINT admission_usages_pkey PRIMARY KEY (id);
 
 
 --
@@ -293,6 +468,14 @@ ALTER TABLE ONLY public.applications
 
 ALTER TABLE ONLY public.ar_internal_metadata
     ADD CONSTRAINT ar_internal_metadata_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: audit_records audit_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_records
+    ADD CONSTRAINT audit_records_pkey PRIMARY KEY (id);
 
 
 --
@@ -336,6 +519,38 @@ ALTER TABLE ONLY public.events
 
 
 --
+-- Name: operator_login_windows operator_login_windows_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_login_windows
+    ADD CONSTRAINT operator_login_windows_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_sessions operator_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT operator_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operators operators_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operators
+    ADD CONSTRAINT operators_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: publish_receipts publish_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.publish_receipts
+    ADD CONSTRAINT publish_receipts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -349,6 +564,14 @@ ALTER TABLE ONLY public.schema_migrations
 
 ALTER TABLE ONLY public.webhook_endpoints
     ADD CONSTRAINT webhook_endpoints_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: workspace_memberships workspace_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_memberships
+    ADD CONSTRAINT workspace_memberships_pkey PRIMARY KEY (id);
 
 
 --
@@ -385,6 +608,20 @@ CREATE INDEX idx_on_delivery_id_result_at_id_3929a03c0d ON public.delivery_repla
 --
 
 CREATE UNIQUE INDEX idx_on_webhook_endpoint_id_event_type_562d81d827 ON public.event_subscriptions USING btree (webhook_endpoint_id, event_type);
+
+
+--
+-- Name: index_admission_usages_on_scope_and_window; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_admission_usages_on_scope_and_window ON public.admission_usages USING btree (scope, "window");
+
+
+--
+-- Name: index_admission_usages_on_window; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_admission_usages_on_window ON public.admission_usages USING btree ("window");
 
 
 --
@@ -427,6 +664,34 @@ CREATE UNIQUE INDEX index_applications_on_workspace_id_and_lower_name ON public.
 --
 
 CREATE INDEX index_applications_on_workspace_id_and_status ON public.applications USING btree (workspace_id, status);
+
+
+--
+-- Name: index_audit_records_on_application_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_audit_records_on_application_id ON public.audit_records USING btree (application_id);
+
+
+--
+-- Name: index_audit_records_on_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_audit_records_on_created_at ON public.audit_records USING btree (created_at);
+
+
+--
+-- Name: index_audit_records_on_workspace_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_audit_records_on_workspace_id ON public.audit_records USING btree (workspace_id);
+
+
+--
+-- Name: index_audit_records_on_workspace_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_audit_records_on_workspace_id_and_created_at ON public.audit_records USING btree (workspace_id, created_at);
 
 
 --
@@ -486,10 +751,24 @@ CREATE UNIQUE INDEX index_deliveries_on_event_id_and_webhook_endpoint_id ON publ
 
 
 --
+-- Name: index_deliveries_on_outstanding_application; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_outstanding_application ON public.deliveries USING btree (application_id, id) WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'scheduled'::character varying, 'processing'::character varying])::text[])) OR (unresolved_send_attempt_id IS NOT NULL));
+
+
+--
 -- Name: index_deliveries_on_status_and_last_attempt_started_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_deliveries_on_status_and_last_attempt_started_at ON public.deliveries USING btree (status, last_attempt_started_at);
+
+
+--
+-- Name: index_deliveries_on_updated_at_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_deliveries_on_updated_at_and_id ON public.deliveries USING btree (updated_at, id);
 
 
 --
@@ -532,6 +811,13 @@ CREATE UNIQUE INDEX index_delivery_attempts_on_delivery_id_and_attempt_number ON
 --
 
 CREATE UNIQUE INDEX index_delivery_attempts_on_delivery_id_and_id ON public.delivery_attempts USING btree (delivery_id, id);
+
+
+--
+-- Name: index_delivery_attempts_on_retained_excerpt; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_delivery_attempts_on_retained_excerpt ON public.delivery_attempts USING btree (completed_at, id) WHERE (response_excerpt IS NOT NULL);
 
 
 --
@@ -591,6 +877,90 @@ CREATE UNIQUE INDEX index_events_on_application_id_and_idempotency_key ON public
 
 
 --
+-- Name: index_events_on_created_at_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_events_on_created_at_and_id ON public.events USING btree (created_at, id);
+
+
+--
+-- Name: index_operator_login_windows_on_bucket_and_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_operator_login_windows_on_bucket_and_expires_at ON public.operator_login_windows USING btree (bucket, expires_at);
+
+
+--
+-- Name: index_operator_login_windows_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_login_windows_on_expires_at ON public.operator_login_windows USING btree (expires_at);
+
+
+--
+-- Name: index_operator_sessions_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_sessions_on_expires_at ON public.operator_sessions USING btree (expires_at);
+
+
+--
+-- Name: index_operator_sessions_on_last_seen_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_sessions_on_last_seen_at ON public.operator_sessions USING btree (last_seen_at);
+
+
+--
+-- Name: index_operator_sessions_on_operator_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_sessions_on_operator_id ON public.operator_sessions USING btree (operator_id);
+
+
+--
+-- Name: index_operator_sessions_on_revoked_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_sessions_on_revoked_at ON public.operator_sessions USING btree (revoked_at) WHERE (revoked_at IS NOT NULL);
+
+
+--
+-- Name: index_operator_sessions_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_operator_sessions_on_token_digest ON public.operator_sessions USING btree (token_digest);
+
+
+--
+-- Name: index_operators_on_normalized_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_operators_on_normalized_email ON public.operators USING btree (normalized_email);
+
+
+--
+-- Name: index_publish_receipts_on_application_id_and_idempotency_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_publish_receipts_on_application_id_and_idempotency_key ON public.publish_receipts USING btree (application_id, idempotency_key);
+
+
+--
+-- Name: index_publish_receipts_on_event_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_publish_receipts_on_event_id ON public.publish_receipts USING btree (event_id);
+
+
+--
+-- Name: index_publish_receipts_on_expires_at_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_publish_receipts_on_expires_at_and_id ON public.publish_receipts USING btree (expires_at, id);
+
+
+--
 -- Name: index_webhook_endpoints_on_application_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -609,6 +979,20 @@ CREATE UNIQUE INDEX index_webhook_endpoints_on_application_id_and_id ON public.w
 --
 
 CREATE INDEX index_webhook_endpoints_on_application_id_and_status ON public.webhook_endpoints USING btree (application_id, status);
+
+
+--
+-- Name: index_workspace_memberships_on_operator_id_and_workspace_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_workspace_memberships_on_operator_id_and_workspace_id ON public.workspace_memberships USING btree (operator_id, workspace_id);
+
+
+--
+-- Name: index_workspace_memberships_on_workspace_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_workspace_memberships_on_workspace_id ON public.workspace_memberships USING btree (workspace_id);
 
 
 --
@@ -690,6 +1074,14 @@ ALTER TABLE ONLY public.delivery_replay_items
 
 
 --
+-- Name: workspace_memberships fk_rails_26c4c0bd41; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_memberships
+    ADD CONSTRAINT fk_rails_26c4c0bd41 FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id);
+
+
+--
 -- Name: deliveries fk_rails_37cc1ddcaf; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -703,6 +1095,14 @@ ALTER TABLE ONLY public.deliveries
 
 ALTER TABLE ONLY public.deliveries
     ADD CONSTRAINT fk_rails_42b3f42e1b FOREIGN KEY (application_id) REFERENCES public.applications(id);
+
+
+--
+-- Name: workspace_memberships fk_rails_53a0cf954a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_memberships
+    ADD CONSTRAINT fk_rails_53a0cf954a FOREIGN KEY (operator_id) REFERENCES public.operators(id);
 
 
 --
@@ -722,11 +1122,35 @@ ALTER TABLE ONLY public.deliveries
 
 
 --
+-- Name: publish_receipts fk_rails_785cf9ccdb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.publish_receipts
+    ADD CONSTRAINT fk_rails_785cf9ccdb FOREIGN KEY (application_id, event_id) REFERENCES public.events(application_id, id);
+
+
+--
+-- Name: audit_records fk_rails_8f97a565fa; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_records
+    ADD CONSTRAINT fk_rails_8f97a565fa FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id);
+
+
+--
 -- Name: event_subscriptions fk_rails_95dcf07d3b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.event_subscriptions
     ADD CONSTRAINT fk_rails_95dcf07d3b FOREIGN KEY (webhook_endpoint_id) REFERENCES public.webhook_endpoints(id);
+
+
+--
+-- Name: admission_usages fk_rails_9e1fe4175e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admission_usages
+    ADD CONSTRAINT fk_rails_9e1fe4175e FOREIGN KEY (application_id) REFERENCES public.applications(id);
 
 
 --
@@ -738,11 +1162,43 @@ ALTER TABLE ONLY public.applications
 
 
 --
+-- Name: admission_usages fk_rails_ad8ca11912; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admission_usages
+    ADD CONSTRAINT fk_rails_ad8ca11912 FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id);
+
+
+--
+-- Name: audit_records fk_rails_b3fcf72b71; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_records
+    ADD CONSTRAINT fk_rails_b3fcf72b71 FOREIGN KEY (application_id) REFERENCES public.applications(id);
+
+
+--
 -- Name: delivery_attempts fk_rails_cd1ebe6965; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.delivery_attempts
     ADD CONSTRAINT fk_rails_cd1ebe6965 FOREIGN KEY (delivery_id) REFERENCES public.deliveries(id);
+
+
+--
+-- Name: publish_receipts fk_rails_cdc6852468; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.publish_receipts
+    ADD CONSTRAINT fk_rails_cdc6852468 FOREIGN KEY (application_id) REFERENCES public.applications(id);
+
+
+--
+-- Name: operator_sessions fk_rails_d3c9d3af71; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT fk_rails_d3c9d3af71 FOREIGN KEY (selected_workspace_id) REFERENCES public.workspaces(id);
 
 
 --
@@ -762,12 +1218,26 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 
 --
+-- Name: operator_sessions fk_rails_e5e45105a3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT fk_rails_e5e45105a3 FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261210020003'),
+('20261210020002'),
+('20261210020001'),
+('20261210010002'),
+('20261210010001'),
+('20261210010000'),
 ('20261208000020'),
 ('20261208000019'),
 ('20261208000018'),

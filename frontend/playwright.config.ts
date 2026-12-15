@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const isolatedPort = process.env.HOOKRELAY_E2E_PORT
+const baseURL = isolatedPort
+  ? `http://127.0.0.1:${isolatedPort}`
+  : 'http://localhost:5173'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -7,13 +12,15 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL,
     trace: 'on-first-retry',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'pnpm dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
+    command: isolatedPort
+      ? `pnpm dev --host 127.0.0.1 --port ${isolatedPort} --strictPort`
+      : 'pnpm dev',
+    url: baseURL,
+    reuseExistingServer: !isolatedPort && !process.env.CI,
   },
 })

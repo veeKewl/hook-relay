@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 1 || "$(uname -s)" != Linux ]]; then
+  printf 'Usage on the authorized Linux host: %s DATA_MOUNT\n' "$0" >&2
+  exit 2
+fi
+data="$(realpath "$1")"
+if ! mountpoint -q "$data" || [[ ! -d "$data/postgres" || ! -d "$data/redis" ]]; then
+  printf 'HookRelay persistent volume is missing or incomplete\n' >&2
+  exit 1
+fi
+major="$(docker version --format '{{.Server.Version}}' | cut -d. -f1)"
+if [[ ! "$major" =~ ^[0-9]+$ || "$major" -lt 28 ]]; then
+  printf 'Docker Engine 28 or newer is required for loopback publication\n' >&2
+  exit 1
+fi
+df -h "$data"

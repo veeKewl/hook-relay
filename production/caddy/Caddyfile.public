@@ -1,0 +1,32 @@
+import /etc/caddy/common.caddy
+
+{$HOOKRELAY_DEMO_HOST} {
+	tls {$HOOKRELAY_CADDY_PUBLIC_TLS}
+	import base_headers
+	import demo
+}
+
+{$HOOKRELAY_PUBLIC_API_HOST} {
+	tls {$HOOKRELAY_CADDY_PUBLIC_TLS}
+	import base_headers
+	header Cache-Control "no-store"
+	@publish {
+		method POST
+		expression {http.request.uri} == "/api/v1/events"
+	}
+	handle @publish {
+		request_body {
+			max_size 262144
+		}
+		reverse_proxy api:8080 {
+			import proxy_defaults
+			header_up Host {$HOOKRELAY_PUBLIC_API_HOST}
+			header_up X-Forwarded-Host {$HOOKRELAY_PUBLIC_API_HOST}
+			header_up -X-HookRelay-Private-Proxy
+			header_up -Cookie
+		}
+	}
+	handle {
+		respond 404
+	}
+}

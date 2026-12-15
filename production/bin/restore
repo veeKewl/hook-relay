@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Verify an encrypted HookRelay backup in a database-only recovery project."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from recovery_support import (OBJECT_ID, ObjectStore, compose, in_postgres, output, read_settings,
+                              run, schema_version, utc_now, verify_object)
+
+
+def restore(args):
+    if not re.fullmatch(r"hookrelay-restore-[a-z0-9-]{1,32}", args.project):
+        raise ValueError("Restore needs a distinct hookrelay-restore project")
+    if not OBJECT_ID.fullmatch(args.backup_id):
+        raise ValueError("Invalid backup ID")
+    settings = read_settings(args.env_file)
+    store = ObjectStore(settings, "reader")
+    data_dir = Path(settings["HOOKRELAY_DATA_DIR"]).resolve(strict=True)
+    if not (data_dir / ".hookrelay-restore-only").is_file():
+        raise ValueError("Restore data directory needs its dedicated recovery marker")
+    if any((data_dir / "postgres").iterdir()):
+        raise ValueError("Restore PostgreSQL path is not empty")
+    identity = Path(settings["HOOKRELAY_BACKUP_IDENTITY_FILE"]).resolve(strict=True)
+    if identity.stat().st_mode & 0o077:
+        raise ValueError("Restore identity must be private")
+    target = compose(args.env_file, args.project)
+    if output(target + ["ps", "--all", "--services"]):
+        raise ValueError("Restore project already contains services")
+    staging = Path(settings["HOOKRELAY_BACKUP_STAGING_DIR"]).resolve(strict=True)
+    if staging.stat().st_mode & 0o077:
+        raise ValueError("Restore staging must be private")
+    with tempfile.TemporaryDirectory(dir=staging) as work:
+        verify_restore(args, target, store, Path(work), identity, staging)
+
+
+def verify_restore(args, target, store, work, identity, staging):
+    started = utc_now()
+    metadata = work / "manifest.json"
+    archive = work / "archive.age"
+    store.download(f"{args.backup_id}.json", metadata)
+    store.download(f"{args.backup_id}.dump.age", archive)
+    manifest = json.loads(metadata.read_text())
+    verify_object(archive, manifest, args.backup_id)
+    decrypt = ["age", "--decrypt", "--identity", str(identity), str(archive)]
+    run(decrypt, stdout=subprocess.DEVNULL)
+
+    run(target + ["up", "-d", "--no-build", "--no-deps", "--wait", "postgres"])
+    if output(target + ["ps", "--status", "running", "--services"]) != "postgres":
+        raise ValueError("Restore requires PostgreSQL alone")
+    count = output(in_postgres(target, "migrate", "psql", "-AXtc",
+                              "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"))
+    if count != "0":
+        raise ValueError("Restore database is not blank")
+    with subprocess.Popen(decrypt, stdout=subprocess.PIPE) as archive_stream:
+        command = in_postgres(target, "migrate", "pg_restore", "--exit-on-error",
+                              "--single-transaction", "--no-owner", "--no-acl")
+        try:
+            run(command, stdin=archive_stream.stdout)
+        finally:
+            archive_stream.stdout.close()
+        if archive_stream.wait(timeout=10) != 0:
+            raise ValueError("Encrypted archive could not be read completely")
+
+    if schema_version(target, "migrate") != manifest["schema_version"]:
+        raise ValueError("Restored schema does not match the manifest")
+    manifest["restore_verified_at"] = utc_now().isoformat()
+    manifest["restore_project"] = args.project
+    manifest["elapsed_seconds"] = (utc_now() - started).total_seconds()
+    with (staging / f"{args.project}-{args.backup_id}.json").open("x") as evidence:
+        json.dump(manifest, evidence, indent=2)
+        evidence.write("\n")
+    print(f"Restored schema {manifest['schema_version']} to {args.project}. Application and egress remain stopped.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--env-file", type=Path, required=True)
+    parser.add_argument("--backup-id", required=True)
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--verify-only", required=True, action="store_true")
+    arguments = parser.parse_args()
+    os.umask(0o077)
+    try:
+        restore(arguments)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        sys.exit("Restore verification failed. Keep the isolated recovery stack fenced and inspect its private evidence.")
+
+
+if __name__ == "__main__":
+    main()

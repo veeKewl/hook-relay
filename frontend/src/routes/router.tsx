@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { ProductionErrorBoundary } from '@/routes/production-error-boundary'
 import { RootLayout } from '@/routes/root-layout'
 import { OverviewPage } from '@/features/overview/overview-page'
 import { ApplicationsPage } from '@/features/applications/applications-page'
@@ -14,6 +15,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
+    errorElement: <ProductionErrorBoundary />,
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'applications', element: <ApplicationsPage /> },

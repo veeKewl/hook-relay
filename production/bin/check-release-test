@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Verify that release gate checks fail closed."""
+
+import datetime as dt
+import json
+import runpy
+import subprocess
+import tempfile
+from pathlib import Path
+
+command = Path(__file__).with_name("check-release")
+gates = runpy.run_path(str(command))["GATES"]
+now = dt.datetime.now(dt.timezone.utc)
+stamp = now.isoformat()
+manifest = {
+    "source_revision": "a" * 40, "config_hash": "b" * 64, "schema_version": "20261210000000",
+    "image_digests": {name: f"example/{name}@sha256:" + "c" * 64
+                      for name in ("api", "frontend-demo", "frontend-operator", "caddy", "postgres", "redis")},
+}
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "evidence.md").write_text("Synthetic verification fixture\n")
+    (root / "manifest.json").write_text(json.dumps(manifest))
+    record = dict(manifest, owner="fixture", observed_at=stamp, backup_reference="fixture",
+                  evidence_paths=["evidence.md"], decision="allow")
+    observation = dict(status="passed", owner="fixture", observed_at=stamp, evidence_paths=["evidence.md"])
+    record["gate_observations"] = {gate: observation.copy() for names in gates.values() for gate in names}
+
+    def verify(phase, success):
+        (root / "record.json").write_text(json.dumps(record))
+        result = subprocess.run([str(command), "--phase", phase, "--manifest", str(root / "manifest.json"),
+                                 "--record", str(root / "record.json"), "--evidence-root", str(root)],
+                                capture_output=True, check=False)
+        assert (result.returncode == 0) == success, result.stderr.decode()
+
+    verify("live", True)
+    live_gate = record["gate_observations"].pop("external_launch_smoke")
+    verify("live", False)
+    verify("prelaunch", True)
+    verify("local", True)
+    verify("demo", True)
+    record["gate_observations"]["off_host_restore"]["status"] = "unverified"
+    record["gate_observations"]["off_host_restore"]["blocking"] = True
+    verify("prelaunch", False)
+    verify("local", True)
+    record["gate_observations"]["off_host_restore"]["status"] = "passed"
+    record["gate_observations"]["external_launch_smoke"] = live_gate
+    record["gate_observations"]["external_launch_smoke"]["status"] = "failed"
+    verify("prelaunch", False)
+    record["gate_observations"]["external_launch_smoke"]["status"] = "passed"
+    record["gate_observations"]["security_review"]["status"] = "failed"
+    verify("local", False)
+    record["gate_observations"]["security_review"]["status"] = "passed"
+    record["observed_at"] = (now - dt.timedelta(days=15)).isoformat()
+    verify("local", False)
+    record["observed_at"] = stamp
+    record["config_hash"] = "d" * 64
+    verify("local", False)
+    record["config_hash"] = manifest["config_hash"]
+    record["gate_observations"]["capacity"]["evidence_paths"] = ["../outside-evidence"]
+    verify("local", False)
+print("Release gate accepted matching evidence and rejected missing, failed, stale and mismatched evidence.")

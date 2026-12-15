@@ -1,9 +1,11 @@
 require "stringio"
+require "timeout"
 
 class EventPublishBody
   MAX_BYTES = 256 * 1024
   BODY_KEY = "hookrelay.publish_body"
   OVERFLOW_KEY = "hookrelay.publish_overflow"
+  TIMEOUT_KEY = "hookrelay.publish_timeout"
   PATH = %r{\A/api/v1/(?:applications/[^/]+/)?events(?:\.[^/]+)?/?\z}
 
   def initialize(app)
@@ -14,7 +16,7 @@ class EventPublishBody
     return @app.call(env) unless env["REQUEST_METHOD"] == "POST" && PATH.match?(Rack::Utils.unescape_path(env["PATH_INFO"].to_s))
 
     body = if env["CONTENT_LENGTH"].to_i <= MAX_BYTES
-      read_body(env.fetch("rack.input"))
+      read_with_deadline(env)
     end
     env[OVERFLOW_KEY] = body.nil? || body.bytesize > MAX_BYTES
     env[BODY_KEY] = body unless env[OVERFLOW_KEY]
@@ -25,6 +27,16 @@ class EventPublishBody
   end
 
   private
+
+  def read_with_deadline(env)
+    input = env.fetch("rack.input")
+    return read_body(input) unless AdmissionUsage.enabled?
+
+    Timeout.timeout(AdmissionUsage.limit("PUBLISH_BODY_TIMEOUT_SECONDS", 5)) { read_body(input) }
+  rescue Timeout::Error
+    env[TIMEOUT_KEY] = true
+    nil
+  end
 
   def read_body(input)
     body = +"".b

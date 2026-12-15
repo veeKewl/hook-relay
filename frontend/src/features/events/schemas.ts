@@ -29,6 +29,7 @@ const eventSchema = z.object({
   application_id: z.string(),
   event_type: z.string(),
   payload: z.record(z.string(), z.unknown()),
+  payload_expired_at: z.iso.datetime({ offset: true }).nullish(),
   idempotency_key: z.string().nullable(),
   created_at: z.iso.datetime({ offset: true }),
   deliveries: z.array(

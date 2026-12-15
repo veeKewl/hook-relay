@@ -41,3 +41,20 @@ export function clearAll(): void {
     if (key.startsWith(PREFIX)) localStorage.removeItem(key)
   }
 }
+
+/** Demo state is scoped to this tab; storage denial never prevents simulation. */
+export function readDemoStorage(): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem('hookrelay:portfolio:v1') ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+export function writeDemoStorage(value: unknown): void {
+  try {
+    sessionStorage.setItem('hookrelay:portfolio:v1', JSON.stringify(value))
+  } catch {
+    /* The simulator retains its in-memory snapshot. */
+  }
+}

@@ -17,7 +17,11 @@ module Api
         body = request.request_parameters
         raise ArgumentError, "Supply #{key}" unless body.key?(key)
 
-        record.with_lock { Deliveries::RetryPolicy.replace!(record, body[key]) }
+        record.with_lock do
+          Deliveries::RetryPolicy.replace!(record, body[key])
+          application = record.is_a?(Application) ? record : record.application
+          AuditRecord.record_operator!(action: "retry_policy.update", target_id: record.id, application:)
+        end
         render json: { data: serialize(record) }
       rescue ArgumentError => error
         render_error(:validation_failed, error.message, status: :unprocessable_content,

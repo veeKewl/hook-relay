@@ -11,6 +11,10 @@ module Deliveries
     private
 
     def process(receipt_id)
+      AdmissionUsage.with_publish_lock { process_locked(receipt_id) }
+    end
+
+    def process_locked(receipt_id)
       @workspace.with_lock do
         item = DeliveryReplayItem.lock.find_by!(workspace_id: @workspace.id, id: receipt_id)
         next item unless item.admission_status == "unfinished"
@@ -29,6 +33,7 @@ module Deliveries
           delivery.update!(status: "pending", current_replay_item: item, current_attempt_id: nil,
             work_kind: "manual_replay", work_due_at: now, work_generation: delivery.work_generation + 1,
             last_enqueued_at: nil)
+          AuditRecord.record_operator!(action: "delivery.replay", target_id: item.id, application:)
         end
         item
       end
@@ -43,7 +48,12 @@ module Deliveries
       accepted = DeliveryReplayItem.where(workspace_id: @workspace.id)
         .where("accepted_at > ? AND accepted_at <= ?", now - 1.hour, now)
       return "delivery_rate_limit" if accepted.where(delivery_id: delivery.id).count >= 5
-      "workspace_rate_limit" if accepted.count >= 100
+      return "workspace_rate_limit" if accepted.count >= 100
+
+      AdmissionUsage.check_replay!(application)
+      nil
+    rescue AdmissionUsage::Denied
+      "delivery_capacity_full"
     end
   end
 end

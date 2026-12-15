@@ -15,4 +15,17 @@ RSpec.describe EventPublishBody do
 
     expect(input.pos).to eq(EventPublishBody::MAX_BYTES + 1)
   end
+
+  it "maps a production body deadline to the existing JSON error pipeline" do
+    allow(AdmissionUsage).to receive(:enabled?).and_return(true)
+    allow(Timeout).to receive(:timeout).with(5).and_raise(Timeout::Error)
+    env = { "REQUEST_METHOD" => "POST", "PATH_INFO" => "/api/v1/events",
+      "rack.input" => StringIO.new('{"type":"task.completed","data":{}}') }
+    publisher = ->(scope) { Events::PublishInput.call(env: scope, key: nil) }
+
+    expect { described_class.new(publisher).call(env) }.to raise_error(Events::PublishInput::Error) do |error|
+      expect(error.status).to eq(408)
+      expect(error.code).to eq(:request_timeout)
+    end
+  end
 end
