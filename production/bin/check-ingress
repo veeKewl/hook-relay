@@ -50,9 +50,19 @@ else
     grep -qi "content-security-policy:.*connect-src 'none'"
 fi
 
-status="$(curl --silent --show-error --noproxy '*' --max-time 8 --cacert "$ca" \
-  --output /dev/null --write-out '%{http_code}' "https://127.0.0.1:$operator_port/api/v1/health")"
-[[ "$status" == 200 ]]
+operator_request() {
+  local expected="$1" target="$2" status
+  status="$(curl --silent --show-error --noproxy '*' --max-time 8 --cacert "$ca" \
+    --output /dev/null --write-out '%{http_code}' "https://127.0.0.1:$operator_port$target")"
+  if [[ "$status" != "$expected" ]]; then
+    printf 'Private GET %s returned %s (expected %s)\n' "$target" "$status" "$expected" >&2
+    exit 1
+  fi
+}
+
+# The container healthcheck exercises the service-only liveness path.
+operator_request 404 /api/v1/health
+operator_request 401 /api/v1/operator/session
 if curl --silent --noproxy '*' --max-time 5 --cacert "$ca" \
   --resolve "unknown.hookrelay.test:$public_port:127.0.0.1" "https://unknown.hookrelay.test:$public_port/" >/dev/null; then
   printf 'Unknown public hostname accepted\n' >&2
