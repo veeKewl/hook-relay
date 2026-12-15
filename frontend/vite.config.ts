@@ -11,7 +11,27 @@ const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd(), '')
 const demo = (process.env.VITE_HOOKRELAY_MODE ?? env.VITE_HOOKRELAY_MODE) === 'demo'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    demo && {
+      name: 'demo-content-security-policy',
+      apply: 'build',
+      transformIndexHtml() {
+        return [
+          {
+            tag: 'meta',
+            attrs: {
+              'http-equiv': 'Content-Security-Policy',
+              content:
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'",
+            },
+            injectTo: 'head-prepend',
+          },
+        ]
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@runtime-app': path.resolve(

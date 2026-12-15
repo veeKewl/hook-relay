@@ -217,9 +217,11 @@ Run the browser-local demo with `cd frontend && VITE_HOOKRELAY_MODE=demo pnpm de
 
 [Synthetic dashboard screenshot](docs/screenshots/dashboard.png) · [Synthetic delivery detail screenshot](docs/screenshots/delivery-detail.png)
 
+The browser-only demo can also be published through GitHub Pages. From the repository's **Settings → Pages**, select **GitHub Actions** as the source. After the reviewed workflow is on `main` and publication is approved, manually run **Publish the simulated demo to GitHub Pages** from the Actions tab. Verify the simulation at `https://veekewl.github.io/hook-relay/` before sharing it. The Pages workflow builds and uploads only the static demo.
+
 ### Release status and limitations
 
-This is a local release candidate. The [Phase 7 evidence](specs/006-production-portfolio-release/evidence/) tracks completed checks and remaining gates separately. A public URL requires owner approval, an eligible and verified host, an independent off-host restore, live rollback and an authorized signed delivery. Single-host downtime and receiver-side deduplication remain operational considerations.
+The [Phase 7 evidence](specs/006-production-portfolio-release/evidence/) tracks completed checks and remaining gates. A full production release requires owner approval, an eligible and verified host, an independent off-host restore, live rollback and an authorized signed delivery. Single-host downtime and receiver-side deduplication remain operational considerations.
 
 ### Phase 5 delivery cutover
 

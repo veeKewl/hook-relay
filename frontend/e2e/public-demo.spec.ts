@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+function recordNonAssetRequests(page: Page) {
+  const home = new URL(page.url())
+  const requests: string[] = []
+  page.on('request', function recordRequest(request) {
+    const url = new URL(request.url())
+    if (url.origin !== home.origin || !url.pathname.startsWith(`${home.pathname}assets/`))
+      requests.push(request.url())
+  })
+  return requests
+}
 
 test.beforeEach(async function requireDemoArtifact({ page }, testInfo) {
   test.skip(testInfo.project.name !== 'demo-chromium', 'Use playwright.demo.config.ts')
@@ -8,16 +19,15 @@ test.beforeEach(async function requireDemoArtifact({ page }, testInfo) {
 test('synthetic retries, replay, deep links and context isolation make no live requests', async ({
   page,
   browser,
+  baseURL,
 }) => {
-  const other = await browser.newContext()
+  const other = await browser.newContext({ baseURL })
   const second = await other.newPage()
-  await Promise.all([page.goto('/'), second.goto('/')])
-  const requests: string[] = []
-  page.on('request', function recordLiveRequest(request) {
-    const url = new URL(request.url())
-    if (url.origin !== 'http://127.0.0.1:5189' || !url.pathname.startsWith('/assets/'))
-      requests.push(request.url())
-  })
+  await Promise.all([page.goto('./'), second.goto('./')])
+  const requests = recordNonAssetRequests(page)
+  await expect(
+    page.locator('meta[http-equiv="Content-Security-Policy"]'),
+  ).toHaveAttribute('content', /connect-src 'none'/)
   await expect(page.getByText('HookRelay · Simulation')).toBeVisible()
   if (process.env.HOOKRELAY_DEMO_SCREENSHOTS === '1') {
     await page.screenshot({ path: '../docs/screenshots/dashboard.png', fullPage: true })
@@ -53,7 +63,17 @@ test('synthetic retries, replay, deep links and context isolation make no live r
     })
   }
   expect(requests).toEqual([])
-  await page.goto('/deliveries/unknown')
+  if (process.env.HOOKRELAY_DEMO_PAGES === '1') {
+    expect(new URL(page.url()).pathname).toBe('/hook-relay/')
+    expect(new URL(page.url()).hash).toBe('#/deliveries/delivery-demo-2')
+  }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Synthetic request' })).toBeVisible()
+  const detailUrl = new URL(page.url())
+  const route = '/deliveries/unknown'
+  if (detailUrl.hash) detailUrl.hash = route
+  else detailUrl.pathname = route
+  await page.goto(detailUrl.href)
   await expect(page.getByRole('link', { name: 'Back to demo deliveries' })).toBeVisible()
   await other.close()
 })
@@ -67,13 +87,8 @@ test('storage denial and reset during pending work stay local', async ({ page })
       throw new Error('Storage disabled')
     }
   })
-  await page.goto('/')
-  const requests: string[] = []
-  page.on('request', function recordLiveRequest(request) {
-    const url = new URL(request.url())
-    if (url.origin !== 'http://127.0.0.1:5189' || !url.pathname.startsWith('/assets/'))
-      requests.push(request.url())
-  })
+  await page.goto('./')
+  const requests = recordNonAssetRequests(page)
   await page.getByLabel('Simulated response').selectOption('transient')
   await page.getByRole('button', { name: 'Publish fixture event' }).click()
   await page.getByRole('button', { name: 'Reset demo' }).click()
@@ -87,7 +102,7 @@ test('storage denial and reset during pending work stay local', async ({ page })
 
 test('fixture views stay keyboard accessible on a small screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('./')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Overview' })).toBeFocused()
   await page.keyboard.press('Tab')
