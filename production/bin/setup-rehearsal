@@ -5,7 +5,7 @@ production_dir="$(cd "$(dirname "$0")/.." && pwd)"
 rehearsal_dir="$(mktemp -d "${TMPDIR:-/tmp}/hookrelay-rehearsal.XXXXXXXX")"
 umask 077
 mkdir -p "$rehearsal_dir"/{caddy,secrets,data/{postgres,redis}}
-cp "$production_dir/caddy/Caddyfile.gated" "$rehearsal_dir/caddy/Caddyfile"
+install -m 0644 "$production_dir/caddy/Caddyfile.gated" "$rehearsal_dir/caddy/Caddyfile"
 chmod 0755 "$rehearsal_dir/caddy" "$rehearsal_dir/data"
 for name in db-admin-password db-runtime-password db-migration-password db-backup-password redis-password \
   secret-key-base encryption-primary encryption-deterministic encryption-salt private-proxy-token publish-digest; do

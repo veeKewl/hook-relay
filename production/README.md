@@ -27,7 +27,7 @@ Use the current checkout and fixture-only key files. For HTTP smoke verification
 
 ```sh
 config_dir="$(dirname "$HOOKRELAY_REHEARSAL_ENV")/caddy"
-cp production/caddy/Caddyfile.public "$config_dir/Caddyfile.next"
+install -m 0644 production/caddy/Caddyfile.public "$config_dir/Caddyfile.next"
 rehearsal exec -T caddy /usr/local/bin/hookrelay-caddy validate /etc/caddy/hookrelay/Caddyfile.next
 mv "$config_dir/Caddyfile.next" "$config_dir/Caddyfile"
 rehearsal exec -T caddy /usr/local/bin/hookrelay-caddy reload

@@ -189,7 +189,7 @@ jobs:
           stack cp caddy:/data/caddy/pki/authorities/local/root.crt "$ca"
           production/bin/check-ingress gated "$ca" 18444 18443
           config_dir="$(dirname "$REHEARSAL_ENV")/caddy"
-          cp production/caddy/Caddyfile.public "$config_dir/Caddyfile.next"
+          install -m 0644 production/caddy/Caddyfile.public "$config_dir/Caddyfile.next"
           stack exec -T caddy /usr/local/bin/hookrelay-caddy validate /etc/caddy/hookrelay/Caddyfile.next
           mv "$config_dir/Caddyfile.next" "$config_dir/Caddyfile"
           stack exec -T caddy /usr/local/bin/hookrelay-caddy reload
