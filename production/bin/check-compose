@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Verify the resolved HookRelay production Compose configuration."""
+
+import ipaddress
+import json
+import re
+import sys
+
+project, mode = sys.argv[1:]
+if (project, mode) not in {
+    ("hookrelay-prod", "production"),
+    ("hookrelay-prod-rehearsal", "rehearsal"),
+}:
+    sys.exit("Expected a HookRelay production or rehearsal project")
+config = json.load(sys.stdin)
+
+
+def require(condition, message):
+    if not condition:
+        sys.exit(message)
+
+
+require(config["name"] == project, "Unexpected Compose project")
+services = config["services"]
+require(set(services) == {"caddy", "frontend-demo", "frontend-operator", "api", "worker",
+                          "postgres", "redis", "migrate"}, "Unexpected Compose services")
+for name, service in services.items():
+    require("container_name" not in service, f"{name} sets a shared container name")
+    if mode == "production":
+        require(re.search(r"@sha256:[0-9a-f]{64}$", service["image"]),
+                f"{name} needs a reviewed image digest")
+    else:
+        require(service.get("environment", {}).get("HOOKRELAY_REHEARSAL", "1") == "1",
+                f"{name} is not in rehearsal mode")
+    if name != "caddy":
+        require(not service.get("ports"), f"{name} has a host port")
+    require(int(service.get("mem_limit", 0)) > 0, f"{name} has no memory cap")
+
+caddy = services["caddy"]
+ports = {entry["target"]: entry for entry in caddy["ports"]}
+require(set(ports) == {80, 443, 18443}, "Unexpected Caddy ports")
+require(ports[18443].get("host_ip") == "127.0.0.1", "Operator listener must use IPv4 loopback")
+if mode == "rehearsal":
+    require(all(entry.get("host_ip") == "127.0.0.1" for entry in ports.values()),
+            "Rehearsal must use loopback")
+    require(all(str(entry["published"]) not in {"80", "443", "3000"} for entry in ports.values()),
+            "Rehearsal conflicts with a default port")
+else:
+    require(str(ports[80]["published"]) == "80" and str(ports[443]["published"]) == "443",
+            "Production public ports must be 80 and 443")
+    require(services["api"]["environment"]["HOOKRELAY_REHEARSAL"] == "0",
+            "Rehearsal setting cannot be enabled in production")
+    require(caddy["environment"]["HOOKRELAY_CADDY_PUBLIC_TLS"] != "internal",
+            "Production requires public TLS")
+preview = ipaddress.ip_network(caddy["environment"]["HOOKRELAY_DEMO_PREVIEW_IP"])
+require(preview.num_addresses == 1, "Preview must identify only one verifier address")
+
+require(set(services["frontend-demo"]["networks"]) == {"demo_ui"}
+        and config["networks"]["demo_ui"]["internal"], "Unexpected demo network")
+require(not services["frontend-demo"].get("secrets"), "Demo must have no secrets")
+require(config["networks"]["api_ingress"]["internal"], "API ingress must use an internal network")
+require(config["networks"]["data"]["internal"] and config["networks"]["queue"]["internal"],
+        "Data plane must use internal networks")
+for volume in config["volumes"].values():
+    require(volume["name"].startswith(project + "_") and not volume.get("external"),
+            "Volume is not project scoped")
+for network in config["networks"].values():
+    require(network["name"].startswith(project + "_") and not network.get("external"),
+            "Network is not project scoped")
+
+print(f"Verified {project} Compose configuration")

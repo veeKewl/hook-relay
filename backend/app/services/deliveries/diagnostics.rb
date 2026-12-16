@@ -22,7 +22,9 @@ module Deliveries
       "unresolved_send" => "Replay is unavailable while a previous attempt may still send.",
       "work_in_progress" => "The delivery already has work in progress.",
       "not_failed" => "Only terminally failed deliveries can be replayed.",
+      "payload_expired" => "The replay window ended for this event payload.",
       "stale_failure" => "The delivery changed after this replay was reviewed.",
+      "delivery_capacity_full" => "Outstanding delivery capacity is full. Try again when capacity is available.",
       "delivery_rate_limit" => "This delivery reached its hourly replay limit.",
       "workspace_rate_limit" => "This workspace reached its hourly replay limit."
     }.freeze

@@ -13,6 +13,7 @@ require "digest"
 class ApplicationApiKey < ApplicationRecord
   TOKEN_PREFIX = "hr_live_"
   LOOKUP_ID_LENGTH = 12
+  TOKEN_LENGTH = TOKEN_PREFIX.bytesize + LOOKUP_ID_LENGTH + 64
   LOOKUP_ID_CHARS = ("0".."9").to_a + ("a".."z").to_a
 
   # See WebhookEndpoint's identical note: redacts these from #inspect,
@@ -42,7 +43,7 @@ class ApplicationApiKey < ApplicationRecord
   end
 
   def self.authenticate(token)
-    return nil unless token.is_a?(String) && token.start_with?(TOKEN_PREFIX)
+    return nil unless token.is_a?(String) && token.bytesize == TOKEN_LENGTH && token.start_with?(TOKEN_PREFIX)
 
     remainder = token.delete_prefix(TOKEN_PREFIX)
     lookup_id = remainder[0, LOOKUP_ID_LENGTH]

@@ -1,0 +1,19 @@
+import /etc/caddy/common.caddy
+
+{$HOOKRELAY_DEMO_HOST} {
+	tls {$HOOKRELAY_CADDY_PUBLIC_TLS}
+	import base_headers
+	@verifier remote_ip {$HOOKRELAY_DEMO_PREVIEW_IP}
+	handle @verifier {
+		import demo
+	}
+	handle {
+		respond 503
+	}
+}
+
+{$HOOKRELAY_PUBLIC_API_HOST} {
+	tls {$HOOKRELAY_CADDY_PUBLIC_TLS}
+	import base_headers
+	respond 503
+}

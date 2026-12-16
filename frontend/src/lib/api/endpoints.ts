@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api/http-client'
+import { isOperatorBuild } from '@/lib/api/runtime'
 import type {
   EventSubscription,
   ItemResponse,
@@ -26,7 +27,9 @@ export function listEndpoints(
   if (params.limit) query.set('limit', String(params.limit))
 
   const qs = query.toString()
-  return apiRequest<ListResponse<WebhookEndpoint>>(`/endpoints${qs ? `?${qs}` : ''}`)
+  return apiRequest<ListResponse<WebhookEndpoint>>(`/endpoints${qs ? `?${qs}` : ''}`, {
+    version: isOperatorBuild() ? 'v4' : 'v1',
+  })
 }
 
 export type UpdateEndpointPayload = Partial<{

@@ -32,3 +32,9 @@ test:
 production:
   <<: *default
   database: <%= ENV.fetch("DATABASE_NAME") { "hookrelay_production" } %>
+  pool: <%= Integer(ENV.fetch("DATABASE_POOL", "6")) %>
+  connect_timeout: 3
+  checkout_timeout: 4
+  variables:
+    statement_timeout: <%= Integer(ENV.fetch("DATABASE_STATEMENT_TIMEOUT_MS", "12000")) %>
+    lock_timeout: <%= Integer(ENV.fetch("DATABASE_LOCK_TIMEOUT_MS", "2000")) %>

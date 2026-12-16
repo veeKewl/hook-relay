@@ -8,10 +8,10 @@ class Rack::Attack
   end
 
   throttle("delivery dashboard reads by ip", limit: 1200, period: 5.minutes) do |request|
-    request.ip if Rack::Attack.delivery_dashboard_read?(request)
+    request.ip if !AdmissionUsage.enabled? && Rack::Attack.delivery_dashboard_read?(request)
   end
 
   throttle("requests by ip", limit: 300, period: 5.minutes) do |request|
-    request.ip unless Rack::Attack.delivery_dashboard_read?(request)
+    request.ip unless AdmissionUsage.enabled? || Rack::Attack.delivery_dashboard_read?(request)
   end
 end

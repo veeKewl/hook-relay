@@ -1,0 +1,14 @@
+services:
+  api:
+    build:
+      context: ../backend
+  frontend-demo:
+    build:
+      context: ../frontend
+      args:
+        HOOKRELAY_FRONTEND_MODE: demo
+  frontend-operator:
+    build:
+      context: ../frontend
+      args:
+        HOOKRELAY_FRONTEND_MODE: operator

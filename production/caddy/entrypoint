@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+config="${2:-/etc/caddy/hookrelay/Caddyfile}"
+proxy_token="$(cat /run/secrets/private_proxy_token)"
+case "$proxy_token" in
+  ''|*[!0123456789abcdef]*) printf 'Invalid private proxy token\n' >&2; exit 1 ;;
+esac
+if [ "${#proxy_token}" -ne 64 ]; then
+  printf 'Invalid private proxy token length\n' >&2
+  exit 1
+fi
+export HOOKRELAY_PRIVATE_PROXY_TOKEN="$proxy_token"
+
+case "${1:-run}" in
+  run) exec caddy run --config "$config" --adapter caddyfile ;;
+  reload|validate) exec caddy "$1" --config "$config" --adapter caddyfile ;;
+  *) printf 'Expected run, reload or validate\n' >&2; exit 1 ;;
+esac

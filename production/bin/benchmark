@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Measure publishing through the loopback-only HookRelay rehearsal."""
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import http.client
+import json
+from pathlib import Path
+import socket
+import ssl
+import time
+import uuid
+
+HOST = "publish.hookrelay.test"
+
+
+class RehearsalConnection(http.client.HTTPSConnection):
+    def connect(self):
+        sock = socket.create_connection(("127.0.0.1", self.port), self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=HOST)
+        except BaseException:
+            sock.close()
+            raise
+
+
+def samples(rate, seconds, prefix, start_index=0):
+    start = time.monotonic()
+    for offset in range(rate * seconds):
+        time.sleep(max(0, start + offset / rate - time.monotonic()))
+        yield f"{prefix}-{start_index + offset}"
+
+
+def percentile(values, fraction):
+    if not values:
+        return None
+    index = max(0, min(len(values) - 1, int(len(values) * fraction + 0.9999) - 1))
+    return round(values[index] * 1000, 2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--ca", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=18444)
+    parser.add_argument("--profile", choices=["smoke", "steady", "near-cap"], default="smoke")
+    args = parser.parse_args()
+    credentials = json.loads(args.fixture.read_text(encoding="utf-8"))
+    context = ssl.create_default_context(cafile=str(args.ca))
+    payload = {"rehearsal": True, "value": "a" * (250 * 1024 if args.profile == "near-cap" else 128)}
+    body = json.dumps({"type": credentials["event_type"], "data": payload})
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {credentials['api_key']}"}
+
+    def publish(key):
+        started = time.monotonic()
+        connection = RehearsalConnection(HOST, args.port, context=context, timeout=4)
+        try:
+            connection.request("POST", "/api/v1/events", body, {**headers, "Idempotency-Key": key})
+            response = connection.getresponse()
+            response.read()
+            return response.status, time.monotonic() - started
+        except OSError:
+            return "transport_error", time.monotonic() - started
+        finally:
+            connection.close()
+
+    prefix = f"phase7-rehearsal-{uuid.uuid4()}"
+    schedule = [(5, 570), (10, 30), (5, 30)] if args.profile == "steady" else [(2, 5)]
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=24) as executor:
+        attempted = []
+        for rate, seconds in schedule:
+            attempted.extend(executor.submit(publish, key)
+                             for key in samples(rate, seconds, prefix, len(attempted)))
+        observations = [task.result() for task in attempted]
+    elapsed = time.monotonic() - started
+    status_counts = Counter(str(status) for status, _ in observations)
+    latencies = sorted(duration for status, duration in observations if status == 202)
+    print(json.dumps({
+        "profile": args.profile, "attempted": len(observations), "statuses": dict(status_counts),
+        "elapsed_seconds": round(elapsed, 2), "accepted_events_per_second": round(len(latencies) / elapsed, 2),
+        "p50_ms": percentile(latencies, 0.5), "p95_ms": percentile(latencies, 0.95),
+        "p99_ms": percentile(latencies, 0.99),
+    }, indent=2))
+    return 0 if len(latencies) == len(observations) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

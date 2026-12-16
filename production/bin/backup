@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Create and verify an encrypted PostgreSQL backup."""
+
+import argparse
+import fcntl
+import json
+import os
+import resource
+import secrets
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from recovery_support import (ARCHIVE_LIMIT, ObjectStore, compose, digest, in_postgres,
+                              output, read_settings, run, schema_version, utc_now)
+
+
+def backup(args):
+    settings = read_settings(args.env_file)
+    rehearsal = settings.get("HOOKRELAY_REHEARSAL") == "1"
+    project = "hookrelay-prod-rehearsal" if rehearsal else "hookrelay-prod"
+    database = compose(args.env_file, project)
+    store = ObjectStore(settings, "writer")
+    staging = Path(settings["HOOKRELAY_BACKUP_STAGING_DIR"]).resolve(strict=True)
+    if staging.stat().st_mode & 0o077:
+        raise ValueError("Backup staging must be private")
+    recipient = Path(settings["HOOKRELAY_BACKUP_RECIPIENT_FILE"]).resolve(strict=True)
+    key_ids = settings["HOOKRELAY_BACKUP_RECOVERY_KEY_IDS"].split(",")
+    if not all(key_ids):
+        raise ValueError("Recovery key identifiers are required")
+
+    with (staging / ".backup.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with tempfile.TemporaryDirectory(dir=staging) as work:
+            create_backup(args, database, recipient, key_ids, store, Path(work), staging)
+
+
+def create_backup(args, database, recipient, key_ids, store, work, staging):
+    snapshot = utc_now()
+    object_id = snapshot.strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(6)
+    version = schema_version(database, "backup")
+    if not version.isdigit():
+        raise ValueError("Backup target is missing a migrated HookRelay schema")
+    images = output(database + ["config", "--images"]).splitlines()
+    archive = work / f"{object_id}.dump.age"
+    resource.setrlimit(resource.RLIMIT_FSIZE, (ARCHIVE_LIMIT, ARCHIVE_LIMIT))
+    dump_command = in_postgres(database, "backup", "pg_dump", "--format=custom", "--no-owner", "--no-acl")
+    with subprocess.Popen(dump_command, stdout=subprocess.PIPE) as dump:
+        with archive.open("wb") as destination:
+            try:
+                run(["age", "--encrypt", "--recipients-file", str(recipient)],
+                    stdin=dump.stdout, stdout=destination)
+            finally:
+                dump.stdout.close()
+                if dump.poll() is None:
+                    try:
+                        dump.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        dump.kill()
+        if dump.returncode != 0:
+            raise ValueError("PostgreSQL dump failed")
+    if not archive.stat().st_size or schema_version(database, "backup") != version:
+        raise ValueError("Backup output was empty or schema changed during dump")
+
+    store.upload(archive, archive.name)
+    manifest = {
+        "object_id": object_id, "checksum": digest(archive), "snapshot_at": snapshot.isoformat(),
+        "schema_version": version, "artifact_ids": sorted(set(images)),
+        "object_size": archive.stat().st_size, "recovery_key_ids": key_ids,
+        "upload_verified_at": utc_now().isoformat(), "restore_verified_at": None,
+        "reason": args.reason, "storage": "same_host_rehearsal" if store.directory else "oci_off_host",
+    }
+    metadata = work / f"{object_id}.json"
+    metadata.write_text(json.dumps(manifest, indent=2) + "\n")
+    store.upload(metadata, metadata.name)
+    os.replace(metadata, staging / "last-success.json")
+    print(object_id)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--env-file", type=Path, required=True)
+    parser.add_argument("--reason", choices=["daily", "pre-release", "rehearsal"], required=True)
+    arguments = parser.parse_args()
+    os.umask(0o077)
+    try:
+        backup(arguments)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        sys.exit("Backup failed. Check private staging, keys, database and upload verification.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,97 @@
+{
+	admin 127.0.0.1:2019
+	auto_https disable_redirects
+	skip_install_trust
+	default_sni 127.0.0.1
+
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 15s
+			idle 30s
+		}
+	}
+	servers :443 {
+		strict_sni_host on
+		protocols h1 h2
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 15s
+			idle 30s
+		}
+	}
+}
+
+(base_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+(demo) {
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	@demo_files {
+		method GET HEAD
+		path / /applications /applications/* /endpoints /endpoints/* /events /events/* /deliveries /deliveries/* /failed-deliveries /failed-deliveries/* /docs /docs/* /settings /settings/* /assets/* /favicon.ico /index.html
+	}
+	handle @demo_files {
+		reverse_proxy frontend-demo:8080
+	}
+	handle {
+		respond 404
+	}
+}
+
+(proxy_defaults) {
+	header_up -Forwarded
+	header_up -X-Forwarded-Port
+	header_up -X-Forwarded-Prefix
+	header_up -X-Real-IP
+	header_up X-Forwarded-For {http.request.remote.host}
+	header_up X-Forwarded-Proto https
+	transport http {
+		dial_timeout 2s
+		response_header_timeout 12s
+	}
+}
+
+http://{$HOOKRELAY_DEMO_HOST} {
+	redir https://{$HOOKRELAY_DEMO_HOST}{$HOOKRELAY_PUBLIC_HTTPS_SUFFIX}{uri} 308
+}
+
+http://{$HOOKRELAY_PUBLIC_API_HOST} {
+	redir https://{$HOOKRELAY_PUBLIC_API_HOST}{$HOOKRELAY_PUBLIC_HTTPS_SUFFIX}{uri} 308
+}
+
+:80 {
+	respond 404
+}
+
+https://127.0.0.1:18443 {
+	tls internal
+	import base_headers
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	header Cache-Control "no-store"
+	handle /api/* {
+		request_body {
+			max_size 262144
+		}
+		reverse_proxy api:8080 {
+			import proxy_defaults
+			header_up Host {$HOOKRELAY_OPERATOR_AUTHORITY}
+			header_up X-Forwarded-Host {$HOOKRELAY_OPERATOR_AUTHORITY}
+			header_up X-HookRelay-Private-Proxy {env.HOOKRELAY_PRIVATE_PROXY_TOKEN}
+		}
+	}
+	handle {
+		reverse_proxy frontend-operator:8080
+	}
+}

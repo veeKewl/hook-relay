@@ -1,0 +1,64 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ "$(uname -s)" != Linux || $# != 2 || ! "$1" =~ ^(--check|--apply)$ ]]; then
+  printf 'Usage on the authorized Linux host: %s {--check|--apply} PUBLIC_IPV4\n' "$0" >&2
+  exit 2
+fi
+mode="$1"
+local_address="$2"
+python3 -c 'from ipaddress import IPv4Address; import sys; IPv4Address(sys.argv[1])' "$local_address"
+network=hookrelay-prod_egress
+network_id="$(docker network inspect --format '{{index .Labels "com.docker.compose.project"}} {{.Id}}' "$network")"
+if [[ ! "$network_id" =~ ^hookrelay-prod\ ([0-9a-f]{64})$ ]]; then
+  printf 'Unexpected production egress network\n' >&2
+  exit 1
+fi
+id="${BASH_REMATCH[1]}"
+bridge="br-${id:0:12}"
+chain=HOOKRELAY-PROD-EGRESS
+firewall=(iptables --wait 5)
+"${firewall[@]}" -S DOCKER-USER >/dev/null
+ip link show dev "$bridge" >/dev/null
+blocked=(
+  0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16
+  172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16
+  198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/3
+  "$local_address/32"
+)
+if [[ "$mode" == --apply ]] && ! "${firewall[@]}" -S "$chain" >/dev/null 2>&1; then
+  "${firewall[@]}" -N "$chain"
+  for range in "${blocked[@]}"; do
+    "${firewall[@]}" -A "$chain" -d "$range" -j DROP
+  done
+  "${firewall[@]}" -A "$chain" -p tcp -j RETURN
+  "${firewall[@]}" -A "$chain" -j DROP
+fi
+
+# Check the complete ordered chain before linking it to the project bridge.
+expected="-N $chain"
+for range in "${blocked[@]}"; do
+  expected+=$'\n'"-A $chain -d $range -j DROP"
+done
+expected+=$'\n'"-A $chain -p tcp -j RETURN"
+expected+=$'\n'"-A $chain -j DROP"
+if [[ "$("${firewall[@]}" -S "$chain")" != "$expected" ]]; then
+  printf 'Unexpected worker egress policy. Keep the worker stopped until reviewed.\n' >&2
+  exit 1
+fi
+if [[ "$mode" == --apply ]] && ! "${firewall[@]}" -C DOCKER-USER -i "$bridge" -j "$chain" 2>/dev/null; then
+  "${firewall[@]}" -I DOCKER-USER 1 -i "$bridge" -j "$chain"
+fi
+first_rule="$("${firewall[@]}" -S DOCKER-USER | sed -n '2p')"
+if [[ "$first_rule" != "-A DOCKER-USER -i $bridge -j $chain" ]]; then
+  printf 'The verified worker policy must run first on its dedicated bridge\n' >&2
+  exit 1
+fi
+if [[ "$mode" == --apply ]] && ! "${firewall[@]}" -C INPUT -i "$bridge" -j DROP 2>/dev/null; then
+  "${firewall[@]}" -I INPUT 1 -i "$bridge" -j DROP
+fi
+if [[ "$("${firewall[@]}" -S INPUT | sed -n '2p')" != "-A INPUT -i $bridge -j DROP" ]]; then
+  printf 'The worker bridge must be denied direct host access\n' >&2
+  exit 1
+fi
+printf 'Verified HookRelay IPv4 worker egress policy on %s\n' "$bridge"

@@ -49,7 +49,14 @@ export function EventDetailSheet({
             <div className="flex-1 space-y-5 px-4">
               <div>
                 <p className="mb-1.5 text-xs text-muted-foreground">Payload</p>
-                <JsonViewer value={event.payload_json} className="max-h-96" />
+                {event.payload_expired_at ? (
+                  <p className="text-sm text-muted-foreground">
+                    This payload expired under the retention policy. Replay is
+                    unavailable.
+                  </p>
+                ) : (
+                  <JsonViewer value={event.payload_json} className="max-h-96" />
+                )}
               </div>
               <div>
                 <p className="mb-1.5 text-xs text-muted-foreground">

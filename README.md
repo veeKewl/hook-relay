@@ -5,20 +5,28 @@ publish events through HookRelay's API; HookRelay delivers those events asynchro
 to subscribed endpoints, retries failed deliveries, keeps a full delivery history, and
 gives engineers the tools to monitor and troubleshoot every webhook that goes out.
 
+## Capabilities
 
-## Planned capabilities
+- Manage applications, endpoints, event subscriptions and publish keys.
+- Publish through a versioned REST API with durable event acceptance and application-scoped idempotency.
+- Deliver signed HTTPS webhooks asynchronously, recover accepted work after queue outages, and retry transient failures with bounded backoff.
+- Inspect delivery history, monitor failure and latency trends, and replay eligible failures individually or in bulk.
 
-The features below describe where the product is headed. See
-[Project status](#project-status) for what's actually implemented today.
+## Architecture
 
-- [x] Register applications and manage their lifecycle (view, edit, archive, restore)
-- [x] Define and manage destination endpoints per application
-- [x] Publish events through a versioned REST API
-- [x] Asynchronously deliver events to subscribed endpoints (initial attempt + bounded crash recovery)
-- [x] Maintain a complete, queryable delivery history per event and endpoint
-- [x] Inspect delivery attempts, including HTTP response status and failure reason
-- [x] Configurable automatic retry policies and manual/bulk replay
-- [x] Dashboards for delivery health, latency, and failure rates
+```mermaid
+flowchart LR
+  Demo[Anonymous demo] --> Static[Static browser simulation]
+  Publisher[Publisher with application key] --> Caddy
+  Operator[Named operator on private HTTPS] --> Caddy
+  Caddy --> API[Rails API]
+  API --> PG[(PostgreSQL)]
+  PG --> Worker[Sidekiq worker]
+  Redis[(Redis queue)] <--> Worker
+  Worker --> Receiver[Subscribed HTTPS receiver]
+```
+
+PostgreSQL commits the event, matching delivery intents and publish receipt before acceptance. Sidekiq claims due deliveries, signs the exact request bytes, validates the connected HTTPS peer, and records the outcome. Transient failures can schedule bounded retries. An eligible manual replay retains the original delivery ID and attempt history. HookRelay provides at-least-once delivery. Receivers deduplicate with the stable delivery ID.
 
 ## Technology stack
 
@@ -171,8 +179,8 @@ built via [GitHub Spec Kit](specs/002-webhook-endpoints/) on top of
 Application Management: registering, listing/searching/filtering, viewing,
 editing, enabling/disabling, and archiving webhook endpoints per
 application; managing their event-type subscriptions; generating,
-revealing-once, and rotating each endpoint's signing secret (bcrypt-hashed
-at rest); and narrowing which event types an application supports. See
+revealing once and rotating each endpoint's signing secret (hashed for validation
+and encrypted for signing); and narrowing which event types an application supports. See
 [`specs/002-webhook-endpoints/spec.md`](specs/002-webhook-endpoints/spec.md)
 for the full behavior spec. No real outbound HTTP request is made anywhere
 in this feature — destination URLs are validated for shape and safety at
@@ -186,8 +194,7 @@ specified and built via
 publishing events through a versioned, application-API-key-authenticated
 endpoint with idempotency; synchronous subscription matching and durable
 delivery-record creation; asynchronous, SSRF-safe, HMAC-SHA256-signed
-outbound delivery via Sidekiq, with a bounded (at most 2-attempt) crash-
-recovery path and no unbounded automatic retrying; full delivery-attempt
+outbound delivery via Sidekiq, with a bounded crash-recovery path; full delivery-attempt
 history; and issuing/revoking per-application API keys. See
 [`specs/003-event-ingestion-delivery/spec.md`](specs/003-event-ingestion-delivery/spec.md)
 for the full behavior spec. The Events, Deliveries, and API Keys pages read
@@ -198,19 +205,23 @@ durable automatic retries with backoff, manual and bulk replay, attempt history,
 and live Failed Deliveries and Overview reporting. The new dashboard views use
 v3 delivery reads. V1 event and v2 history contracts preserve the original
 delivery cycle, including its terminal outcome after a later manual replay.
-Replay audit entries identify the authorized workspace because the current
-authentication scheme has no individual user identity.
+Existing Phase 6 audit records preserve the workspace principal used at the time.
 
-**Authentication is not yet implemented.** Application Management endpoints
-are gated by an interim, workspace-scoped token (`X-Workspace-Token`) rather
-than real user accounts/login — see
-[`specs/001-application-management/research.md`](specs/001-application-management/research.md#2-interim-authenticationworkspace-resolution-shim)
-for why, and do not deploy this API publicly until a real auth feature
-replaces it. For local use, `bin/rails db:seed` creates a workspace and
-prints its token; put it in `frontend/.env` as `VITE_WORKSPACE_TOKEN`. Event
-publishing (`POST /api/v1/events`) uses a separate, application-scoped API
-key instead (`Authorization: Bearer hr_live_...`) — create one from the API
-Keys page or `POST /api/v1/applications/:id/api_keys`.
+**Phase 7 production candidate.** Production management uses named operators, a revocable session, explicit workspace membership, and private HTTPS through an authorized tunnel. Infrastructure diagnostics require a separate maintainer grant. The development stack still uses its workspace fixture token. External event publishing uses a separate application bearer key and only exposes the versioned ingestion route.
+
+The separate production Compose stack, rehearsal, manual deployment, backup and rollback instructions are in the [operations guide](production/README.md). See the [integration API and runnable examples](docs/api.md), [security boundaries](docs/security/route-inventory.md), and the [architecture decision records](docs/decisions/).
+
+### Portfolio demo
+
+Run the browser-local demo with `cd frontend && VITE_HOOKRELAY_MODE=demo pnpm dev --host 127.0.0.1 --port 4519 --strictPort` and open `http://127.0.0.1:4519`. The fixture workspace demonstrates publishing, inspecting responses, recovering through retry, replaying a terminal failure, and resetting a session. The demo sends no real webhooks and needs no account or external services.
+
+[Synthetic dashboard screenshot](docs/screenshots/dashboard.png) · [Synthetic delivery detail screenshot](docs/screenshots/delivery-detail.png)
+
+The browser-only demo can also be published through GitHub Pages. From the repository's **Settings → Pages**, select **GitHub Actions** as the source. After the reviewed workflow is on `main` and publication is approved, manually run **Publish the simulated demo to GitHub Pages** from the Actions tab. Verify the simulation at `https://veekewl.github.io/hook-relay/` before sharing it. The Pages workflow builds and uploads only the static demo.
+
+### Release status and limitations
+
+The [Phase 7 evidence](specs/006-production-portfolio-release/evidence/) tracks completed checks and remaining gates. A full production release requires owner approval, an eligible and verified host, an independent off-host restore, live rollback and an authorized signed delivery. Single-host downtime and receiver-side deduplication remain operational considerations.
 
 ### Phase 5 delivery cutover
 

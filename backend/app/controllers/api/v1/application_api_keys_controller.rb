@@ -5,7 +5,11 @@ module Api
 
       def create
         application = find_application!
-        key = ApplicationApiKey.generate_for(application, label: params[:label])
+        key = ApplicationApiKey.transaction do
+          created = ApplicationApiKey.generate_for(application, label: params[:label])
+          AuditRecord.record_operator!(action: "application_key.issue", target_id: created.id, application:)
+          created
+        end
 
         render json: { data: serialize_with_token(key) }, status: :created
       rescue ActiveRecord::RecordInvalid => e
@@ -22,7 +26,11 @@ module Api
       def destroy
         application = find_application!
         key = application.application_api_keys.find(params[:id])
-        key.revoke!
+        key.with_lock do
+          if key.revoke! == :revoked
+            AuditRecord.record_operator!(action: "application_key.revoke", target_id: key.id, application:)
+          end
+        end
 
         render json: { data: serialize(key) }
       end

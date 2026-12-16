@@ -29,7 +29,7 @@ module Deliveries
       @resolver = resolver
       @before_send = before_send
       @on_close = on_close
-      @capture_excerpt = capture_excerpt
+      @capture_excerpt = capture_excerpt && !Rails.env.production?
     end
 
     def call

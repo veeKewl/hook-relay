@@ -10,3 +10,5 @@ test-results
 .git
 *.log
 .DS_Store
+*.pem
+*.key

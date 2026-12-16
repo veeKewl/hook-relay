@@ -6,6 +6,7 @@ import {
 } from '@/features/events/schemas'
 import type { z } from 'zod'
 import { apiRequest } from '@/lib/api/http-client'
+import { isOperatorBuild } from '@/lib/api/runtime'
 import type { Event, ItemResponse, ListResponse } from '@/lib/api/types'
 
 export interface ListEventsParams {
@@ -23,7 +24,9 @@ export function listEvents(params: ListEventsParams = {}): Promise<ListResponse<
   if (params.limit) query.set('limit', String(params.limit))
 
   const qs = query.toString()
-  return apiRequest<unknown>(`/events${qs ? `?${qs}` : ''}`).then(eventListSchema.parse)
+  return apiRequest<unknown>(`/events${qs ? `?${qs}` : ''}`, {
+    version: isOperatorBuild() ? 'v4' : 'v1',
+  }).then(eventListSchema.parse)
 }
 
 export function getEvent(id: string): Promise<z.infer<typeof eventDetailSchema>> {

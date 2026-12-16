@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
 
       - uses: actions/setup-node@v4
         with:
@@ -73,6 +75,21 @@ jobs:
 
       - name: Browser tests
         run: pnpm test:e2e
+
+      - name: Private operator browser tests
+        env:
+          HOOKRELAY_E2E_PORT: "5188"
+          HOOKRELAY_TEST_OPERATOR_UI: "1"
+          VITE_HOOKRELAY_MODE: operator
+        run: pnpm test:e2e e2e/operator-management.spec.ts e2e/production-errors.spec.ts
+
+      - name: Anonymous demo browser tests
+        run: pnpm exec playwright test --config playwright.demo.config.ts
+
+      - name: GitHub Pages demo browser tests
+        env:
+          HOOKRELAY_DEMO_PAGES: "1"
+        run: pnpm exec playwright test --config playwright.demo.config.ts
 
       - name: Unit tests
         run: pnpm test
@@ -137,3 +154,64 @@ jobs:
         run: |
           bundle exec bundle-audit update
           bundle exec bundle-audit check
+
+  production-images:
+    name: Production image and integration (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: amd64
+          - runner: ubuntu-24.04-arm
+            platform: arm64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare isolated rehearsal
+        run: |
+          echo "REHEARSAL_ENV=$(production/bin/setup-rehearsal)" >> "$GITHUB_ENV"
+          production/bin/check-recovery
+          production/bin/check-release-test
+
+      - name: Build production images and verify ingress
+        run: |
+          set -euo pipefail
+          stack() {
+            docker compose --project-name hookrelay-prod-rehearsal --env-file "$REHEARSAL_ENV" \
+              --file production/compose.yaml "$@"
+          }
+          stack --profile maintenance config --format json |
+            production/bin/check-compose hookrelay-prod-rehearsal rehearsal
+          stack --file production/compose.build.yaml build api frontend-demo frontend-operator
+          stack up -d --no-build --wait postgres redis
+          stack run --rm --no-deps migrate
+          stack up -d --no-build --wait api worker frontend-demo frontend-operator caddy
+          ca="$RUNNER_TEMP/hookrelay-root.crt"
+          stack cp caddy:/data/caddy/pki/authorities/local/root.crt "$ca"
+          production/bin/check-ingress gated "$ca" 18444 18443
+          config_dir="$(dirname "$REHEARSAL_ENV")/caddy"
+          install -m 0644 production/caddy/Caddyfile.public "$config_dir/Caddyfile.next"
+          stack exec -T caddy /usr/local/bin/hookrelay-caddy validate /etc/caddy/hookrelay/Caddyfile.next
+          mv "$config_dir/Caddyfile.next" "$config_dir/Caddyfile"
+          stack exec -T caddy /usr/local/bin/hookrelay-caddy reload
+          production/bin/check-ingress public "$ca" 18444 18443
+
+      - name: Collect scoped service diagnostics on failure
+        if: failure()
+        run: |
+          if [ -n "${REHEARSAL_ENV:-}" ]; then
+            docker compose --project-name hookrelay-prod-rehearsal --env-file "$REHEARSAL_ENV" \
+              --file production/compose.yaml logs --tail=60
+          fi
+
+      - name: Stop rehearsal
+        if: always()
+        run: |
+          if [ -n "${REHEARSAL_ENV:-}" ]; then
+            docker compose --project-name hookrelay-prod-rehearsal --env-file "$REHEARSAL_ENV" \
+              --file production/compose.yaml down
+          fi

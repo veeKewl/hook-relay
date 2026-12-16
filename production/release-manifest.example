@@ -1,0 +1,16 @@
+{
+  "source_revision": "replace-with-reviewed-40-character-commit",
+  "image_digests": {
+    "api": "ghcr.io/owner/hookrelay-api@sha256:reviewed-digest",
+    "frontend-demo": "ghcr.io/owner/hookrelay-frontend-demo@sha256:reviewed-digest",
+    "frontend-operator": "ghcr.io/owner/hookrelay-frontend-operator@sha256:reviewed-digest",
+    "caddy": "caddy@sha256:reviewed-digest",
+    "postgres": "postgres@sha256:reviewed-digest",
+    "redis": "redis@sha256:reviewed-digest"
+  },
+  "config_hash": "replace-with-64-character-sha256-of-reviewed-non-secret-config",
+  "schema_version": "replace-with-verified-migration-version",
+  "platform": "linux/arm64",
+  "prior_manifest": null,
+  "prior_schema_compatibility": "verify-before-rollback"
+}

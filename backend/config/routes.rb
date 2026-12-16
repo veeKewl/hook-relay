@@ -1,5 +1,9 @@
 Rails.application.routes.draw do
   namespace :api do
+    namespace :v4 do
+      resources :endpoints, only: :index
+      resources :events, only: :index
+    end
     namespace :v3 do
       resources :deliveries, only: %i[index show] do
         resources :attempts, only: %i[index show], controller: :delivery_attempts
@@ -19,6 +23,13 @@ Rails.application.routes.draw do
 
     namespace :v1 do
       get "health", to: "health#show"
+      get "readiness", to: "readiness#show"
+      namespace :operator do
+        get "csrf", to: "/api/v1/operator_sessions#csrf"
+        resource :session, only: %i[create show destroy], controller: "/api/v1/operator_sessions" do
+          patch :workspace, on: :member
+        end
+      end
       get "event_types", to: "event_types#index"
 
       post "events", to: "event_ingestion#create"

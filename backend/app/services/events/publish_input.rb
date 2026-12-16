@@ -11,6 +11,10 @@ module Events
     end
 
     def self.call(env:, key:)
+      if env[EventPublishBody::TIMEOUT_KEY]
+        raise Error.new(:request_timeout, "Event body did not arrive before the request deadline", 408)
+      end
+
       if env[EventPublishBody::OVERFLOW_KEY]
         raise Error.new(:payload_too_large, "Request body exceeds the 256KB limit", 413)
       end

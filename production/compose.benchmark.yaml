@@ -1,0 +1,34 @@
+services:
+  api:
+    volumes:
+      - ${HOOKRELAY_BENCHMARK_DIR:?Set the isolated benchmark fixture directory}:/rehearsal-secrets
+  worker:
+    networks: !override [data, queue, benchmark_receiver]
+    environment:
+      SSL_CERT_FILE: /rehearsal-ca/root.crt
+    volumes:
+      - ${HOOKRELAY_BENCHMARK_DIR:?Set the isolated benchmark fixture directory}/root.crt:/rehearsal-ca/root.crt:ro
+  receiver:
+    image: python:3.13-alpine
+    command: [python3, -B, /receiver.py]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.25
+    mem_limit: 96m
+    volumes:
+      - ./rehearsal/receiver.py:/receiver.py:ro
+      - ${HOOKRELAY_BENCHMARK_DIR:?Set the isolated benchmark fixture directory}:/rehearsal-secrets:ro
+    networks:
+      benchmark_receiver:
+        ipv4_address: 93.184.216.34
+        aliases: [receiver.hookrelay.test]
+
+networks:
+  benchmark_receiver:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 93.184.216.32/28

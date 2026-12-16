@@ -94,10 +94,9 @@ RSpec.describe "Api::V1::EventIngestion", type: :request do
 
   it "rejects malformed JSON after authentication without creating an event" do
     key = create(:application_api_key)
-    allow(ApplicationApiKey).to receive(:authenticate).with("test-key").and_return(key)
     expect {
       post "/api/v1/events", params: "{", headers: {
-        "Authorization" => "Bearer test-key", "Content-Type" => "application/json"
+        "Authorization" => "Bearer #{key.plaintext_token}", "Content-Type" => "application/json"
       }
     }.not_to change(Event, :count)
     expect(response).to have_http_status(:bad_request)
@@ -105,8 +104,7 @@ RSpec.describe "Api::V1::EventIngestion", type: :request do
 
   it "rejects missing data without treating an empty object as missing" do
     key = create(:application_api_key)
-    allow(ApplicationApiKey).to receive(:authenticate).with("test-key").and_return(key)
-    headers = { "Authorization" => "Bearer test-key" }
+    headers = { "Authorization" => "Bearer #{key.plaintext_token}" }
     post "/api/v1/events", params: { type: "task.completed" }, headers: headers, as: :json
     expect(response).to have_http_status(:unprocessable_content)
     expect(DeliveryJob).not_to receive(:perform_async)

@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+
+production_dir="$(cd "$(dirname "$0")/.." && pwd)"
+rehearsal_dir="$(mktemp -d "${TMPDIR:-/tmp}/hookrelay-rehearsal.XXXXXXXX")"
+umask 077
+mkdir -p "$rehearsal_dir"/{caddy,secrets,data/{postgres,redis}}
+install -m 0644 "$production_dir/caddy/Caddyfile.gated" "$rehearsal_dir/caddy/Caddyfile"
+chmod 0755 "$rehearsal_dir/caddy" "$rehearsal_dir/data"
+for name in db-admin-password db-runtime-password db-migration-password db-backup-password redis-password \
+  secret-key-base encryption-primary encryption-deterministic encryption-salt private-proxy-token publish-digest; do
+  openssl rand -hex 32 > "$rehearsal_dir/secrets/$name"
+done
+openssl rand -hex 64 > "$rehearsal_dir/secrets/secret-key-base"
+printf '{}\n' > "$rehearsal_dir/secrets/previous-publish-digest-keys"
+redis_secret="$(tr -d '\n' < "$rehearsal_dir/secrets/redis-password")"
+redis_digest="$(printf '%s' "$redis_secret" | openssl dgst -sha256 -r | cut -d' ' -f1)"
+printf 'user default on #%s ~* &* +@all\n' "$redis_digest" > "$rehearsal_dir/secrets/redis-acl"
+chmod 0444 "$rehearsal_dir"/secrets/*
+cp "$production_dir/rehearsal.env.example" "$rehearsal_dir/release.env"
+printf '\nHOOKRELAY_SECRET_DIR=%s/secrets\nHOOKRELAY_CADDY_CONFIG_DIR=%s/caddy\nHOOKRELAY_DATA_DIR=%s/data\n' \
+  "$rehearsal_dir" "$rehearsal_dir" "$rehearsal_dir" >> "$rehearsal_dir/release.env"
+printf '%s/release.env\n' "$rehearsal_dir"

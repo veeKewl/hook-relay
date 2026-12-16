@@ -1,0 +1,274 @@
+x-process: &process
+  restart: unless-stopped
+  init: true
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-rails-environment: &rails-environment
+  RAILS_ENV: production
+  DATABASE_HOST: postgres
+  DATABASE_NAME: hookrelay_production
+  DATABASE_USERNAME: hookrelay_app
+  DATABASE_PASSWORD_FILE: /run/secrets/db_runtime_password
+  REDIS_PASSWORD_FILE: /run/secrets/redis_password
+  SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+  ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE: /run/secrets/encryption_primary
+  ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE: /run/secrets/encryption_deterministic
+  ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE: /run/secrets/encryption_salt
+  HOOKRELAY_PRIVATE_PROXY_TOKEN_FILE: /run/secrets/private_proxy_token
+  HOOKRELAY_PUBLISH_DIGEST_KEY_FILE: /run/secrets/publish_digest
+  HOOKRELAY_PUBLISH_DIGEST_KEY_VERSION: ${HOOKRELAY_PUBLISH_DIGEST_KEY_VERSION:-1}
+  HOOKRELAY_PREVIOUS_PUBLISH_DIGEST_KEYS_FILE: /run/secrets/previous_publish_digest_keys
+  HOOKRELAY_PUBLISH_RECEIPTS_MODE: ${HOOKRELAY_PUBLISH_RECEIPTS_MODE:-dual_write}
+  HOOKRELAY_RETENTION_ENABLED: ${HOOKRELAY_RETENTION_ENABLED:-0}
+  HOOKRELAY_PUBLIC_API_HOST: ${HOOKRELAY_PUBLIC_API_HOST:?Set the public API hostname}
+  HOOKRELAY_OPERATOR_ORIGIN: ${HOOKRELAY_OPERATOR_ORIGIN:-https://127.0.0.1:18443}
+  HOOKRELAY_REHEARSAL: ${HOOKRELAY_REHEARSAL:-0}
+
+x-rails: &rails
+  <<: *process
+  image: ${HOOKRELAY_API_IMAGE:?Set the API image}
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,mode=1777
+    - /rails/tmp:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0750
+  stop_grace_period: 30s
+  secrets:
+    - db_runtime_password
+    - redis_password
+    - secret_key_base
+    - encryption_primary
+    - encryption_deterministic
+    - encryption_salt
+    - private_proxy_token
+    - publish_digest
+    - previous_publish_digest_keys
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-static: &static
+  <<: *process
+  read_only: true
+  cap_drop: [ALL]
+  cpus: 0.05
+  mem_limit: 128m
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,mode=1777
+  healthcheck:
+    test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/index.html"]
+    interval: 10s
+    timeout: 3s
+    retries: 4
+
+services:
+  caddy:
+    <<: *process
+    image: ${HOOKRELAY_CADDY_IMAGE:?Set the Caddy image}
+    entrypoint: [/usr/local/bin/hookrelay-caddy]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    cpus: 0.10
+    mem_limit: 256m
+    environment:
+      HOOKRELAY_PUBLIC_API_HOST: ${HOOKRELAY_PUBLIC_API_HOST:?Set the public API hostname}
+      HOOKRELAY_DEMO_HOST: ${HOOKRELAY_DEMO_HOST:?Set the demo hostname}
+      HOOKRELAY_OPERATOR_AUTHORITY: ${HOOKRELAY_OPERATOR_AUTHORITY:-127.0.0.1:18443}
+      HOOKRELAY_CADDY_PUBLIC_TLS: ${HOOKRELAY_CADDY_PUBLIC_TLS:?Set internal or an ACME contact email}
+      HOOKRELAY_PUBLIC_HTTPS_SUFFIX: ${HOOKRELAY_PUBLIC_HTTPS_SUFFIX:-}
+      HOOKRELAY_DEMO_PREVIEW_IP: ${HOOKRELAY_DEMO_PREVIEW_IP:-0.0.0.0/32}
+    ports:
+      - "${HOOKRELAY_PUBLIC_BIND:-127.0.0.1}:${HOOKRELAY_PUBLIC_HTTP_PORT:-18080}:80"
+      - "${HOOKRELAY_PUBLIC_BIND:-127.0.0.1}:${HOOKRELAY_PUBLIC_HTTPS_PORT:-18444}:443"
+      - "127.0.0.1:${HOOKRELAY_OPERATOR_HOST_PORT:-18443}:18443"
+    volumes:
+      - type: bind
+        source: ${HOOKRELAY_CADDY_CONFIG_DIR:?Set the Caddy configuration directory}
+        target: /etc/caddy/hookrelay
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./caddy/entrypoint:/usr/local/bin/hookrelay-caddy:ro
+      - ./caddy/common.caddy:/etc/caddy/common.caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    secrets: [private_proxy_token]
+    networks: [edge, demo_ui, operator_ui, api_ingress]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:2019/reverse_proxy/upstreams"]
+      interval: 10s
+      timeout: 3s
+      retries: 4
+
+  frontend-demo:
+    <<: *static
+    image: ${HOOKRELAY_DEMO_IMAGE:?Set the demo frontend image}
+    networks: [demo_ui]
+
+  frontend-operator:
+    <<: *static
+    image: ${HOOKRELAY_OPERATOR_IMAGE:?Set the operator frontend image}
+    networks: [operator_ui]
+
+  api:
+    <<: *rails
+    cpus: 0.6
+    mem_limit: 1280m
+    environment:
+      <<: *rails-environment
+      RAILS_MAX_THREADS: 4
+      DATABASE_POOL: 6
+    networks: [api_ingress, data, queue]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "2", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+  worker:
+    <<: *rails
+    command: [bundle, exec, sidekiq, -C, config/sidekiq.yml]
+    cpus: 0.7
+    mem_limit: 2048m
+    stop_grace_period: 60s
+    environment:
+      <<: *rails-environment
+      RAILS_MAX_THREADS: 4
+      DATABASE_POOL: 8
+    networks: [data, queue, egress]
+    healthcheck:
+      test: [CMD, bin/docker-entrypoint, bundle, exec, ruby, -r, redis, -e, 'abort unless Redis.new(url: ENV.fetch("REDIS_URL")).ping == "PONG"']
+      interval: 15s
+      timeout: 6s
+      retries: 4
+
+  migrate:
+    <<: *rails
+    profiles: [maintenance]
+    command: [bin/rails, "db:migrate"]
+    restart: "no"
+    cpus: 0.5
+    mem_limit: 1024m
+    environment:
+      <<: *rails-environment
+      DATABASE_USERNAME: hookrelay_migrate
+      DATABASE_PASSWORD_FILE: /run/secrets/db_migration_password
+      DATABASE_POOL: 2
+      DATABASE_STATEMENT_TIMEOUT_MS: ${HOOKRELAY_MIGRATION_STATEMENT_TIMEOUT_MS:-600000}
+      DATABASE_LOCK_TIMEOUT_MS: ${HOOKRELAY_MIGRATION_LOCK_TIMEOUT_MS:-2000}
+    secrets:
+      - db_migration_password
+      - redis_password
+      - secret_key_base
+      - encryption_primary
+      - encryption_deterministic
+      - encryption_salt
+      - private_proxy_token
+      - publish_digest
+      - previous_publish_digest_keys
+    networks: [data]
+
+  postgres:
+    <<: *process
+    image: ${HOOKRELAY_POSTGRES_IMAGE:?Set the PostgreSQL image}
+    cpus: 0.5
+    mem_limit: 2560m
+    shm_size: 256m
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: [postgres, -c, max_connections=40, -c, shared_buffers=512MB]
+    secrets: [db_admin_password, db_runtime_password, db_migration_password, db_backup_password]
+    networks: [data]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, hookrelay_production]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    <<: *process
+    image: ${HOOKRELAY_REDIS_IMAGE:?Set the Redis image}
+    command: [redis-server, /etc/redis/redis.conf]
+    cpus: 0.1
+    mem_limit: 768m
+    secrets: [redis_password, redis_acl]
+    networks: [queue]
+    volumes:
+      - redis_data:/data
+      - ./redis/redis.conf:/etc/redis/redis.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -Fxq PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+networks:
+  edge: {}
+  demo_ui:
+    internal: true
+  operator_ui:
+    internal: true
+  api_ingress:
+    internal: true
+  data:
+    internal: true
+  queue:
+    internal: true
+  egress:
+    enable_ipv6: false
+
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HOOKRELAY_DATA_DIR:?Set the mounted data directory}/postgres
+  redis_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HOOKRELAY_DATA_DIR:?Set the mounted data directory}/redis
+  caddy_data:
+  caddy_config:
+
+secrets:
+  db_admin_password:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/db-admin-password
+  db_runtime_password:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/db-runtime-password
+  db_migration_password:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/db-migration-password
+  db_backup_password:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/db-backup-password
+  redis_password:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/redis-password
+  redis_acl:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/redis-acl
+  secret_key_base:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/secret-key-base
+  encryption_primary:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/encryption-primary
+  encryption_deterministic:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/encryption-deterministic
+  encryption_salt:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/encryption-salt
+  private_proxy_token:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/private-proxy-token
+  publish_digest:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/publish-digest
+  previous_publish_digest_keys:
+    file: ${HOOKRELAY_SECRET_DIR:?Set the secret directory}/previous-publish-digest-keys

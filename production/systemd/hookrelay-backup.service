@@ -1,0 +1,16 @@
+[Unit]
+Description=HookRelay encrypted PostgreSQL backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=hookrelay-backup
+WorkingDirectory=/opt/hookrelay/current
+ExecStart=/opt/hookrelay/current/production/bin/backup --env-file /etc/hookrelay/release.env --reason daily
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hookrelay/backup-staging
